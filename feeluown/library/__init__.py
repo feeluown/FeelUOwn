@@ -2,6 +2,7 @@
 from .library import Library, SongStandbyOptions
 from .provider import AbstractProvider, ProviderV2, Provider
 from .flags import Flags as ProviderFlags
+from .comment import CommentSort
 from .model_state import ModelState
 from .model_protocol import (  # deprecated
     BriefSongProtocol,

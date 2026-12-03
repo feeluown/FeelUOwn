@@ -1,9 +1,16 @@
+import json
+
+import pytest
+
 from feeluown.library import (
     BriefAlbumModel,
     BriefArtistModel,
     BriefSongModel, SongModel,
     BriefUserModel, UserModel,
     VideoModel,
+    CommentSort,
+    SupportsSongComments,
+    SupportsSongHotComments,
 )
 from feeluown.library.model_protocol import (
     BriefAlbumProtocol,
@@ -56,3 +63,29 @@ def test_protocols():
 
     # VideoProtocol
     assert isinstance(video, VideoProtocol)
+
+
+def test_sorted_comment_support_is_independent_of_legacy_hot_comments():
+    class LegacyProvider:
+        def song_list_hot_comments(self, song):
+            return []
+
+    class SortedProvider:
+        def song_list_comments(self, song, *, sort="hot", limit=10):
+            return []
+
+    legacy = LegacyProvider()
+    sorted_provider = SortedProvider()
+    assert isinstance(legacy, SupportsSongHotComments)
+    assert not isinstance(legacy, SupportsSongComments)
+    assert isinstance(sorted_provider, SupportsSongComments)
+    assert not isinstance(sorted_provider, SupportsSongHotComments)
+
+
+@pytest.mark.parametrize("sort", list(CommentSort))
+def test_comment_sort_works_with_string_based_provider_adapters(sort):
+    endpoints = {"hot": "GetHot", "recommended": "GetRecommended", "latest": "GetNew"}
+    assert endpoints[sort] == endpoints[sort.value]
+    payload = json.loads(json.dumps({"sort": sort}))
+    assert payload["sort"] == sort.value
+    assert CommentSort(payload["sort"]) is sort
