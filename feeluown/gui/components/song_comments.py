@@ -159,12 +159,8 @@ class SongCommentsWindow(QWidget):
         toolbar = QHBoxLayout()
         toolbar.setSpacing(4)
         self._sort_group = QButtonGroup(self)
-        for sort in (CommentSort.latest, CommentSort.hot, CommentSort.recommended):
-            button = QPushButton(t(f"comments-sort-{sort.value}"), self)
-            button.setObjectName("commentSort")
-            button.setProperty("sort", sort.value)
-            button.setCheckable(True)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
+        for sort in (CommentSort.hot, CommentSort.recommended, CommentSort.latest):
+            button = self._create_sort_button(sort)
             self._sort_group.addButton(button)
             button.setChecked(sort == CommentSort.hot)
             toolbar.addWidget(button)
@@ -246,7 +242,7 @@ class SongCommentsWindow(QWidget):
             QPushButton#commentSort {{
                 color: rgba({rgb}, 170); background: transparent;
                 border: 1px solid transparent; border-radius: 8px;
-                padding: 5px 10px; min-height: 18px; font-size: 12px;
+                padding: 5px 12px; min-height: 18px; font-size: 12px;
             }}
             QPushButton#commentSort:hover {{ background: rgba({rgb}, 16); }}
             QPushButton#commentSort:checked {{
@@ -275,6 +271,23 @@ class SongCommentsWindow(QWidget):
         # Repolishing the stylesheet can restore the previous palette.
         self.setPalette(palette)
         self.update()
+
+    def _create_sort_button(self, sort):
+        button = QPushButton(t(f"comments-sort-{sort.value}"), self)
+        button.setObjectName("commentSort")
+        button.setProperty("sort", sort.value)
+        button.setCheckable(True)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.ensurePolished()
+        font = QFont(button.font())
+        font.setWeight(QFont.Weight.DemiBold)
+        # Checked-state QSS changes the paint font without updating sizeHint.
+        button.setMinimumWidth(
+            button.sizeHint().width()
+            + QFontMetrics(font).horizontalAdvance(button.text())
+            - button.fontMetrics().horizontalAdvance(button.text())
+        )
+        return button
 
     def _create_button(self, text, label, callback):
         button = QToolButton(self)
