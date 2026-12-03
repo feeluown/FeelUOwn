@@ -1,9 +1,16 @@
 import logging
+import math
+from datetime import datetime
 from functools import partial
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QRect, QRectF, QPoint, QSize
+from PyQt6.QtGui import (
+    QAbstractTextDocumentLayout, QBrush, QColor, QFont, QFontMetrics, QGradient,
+    QLinearGradient, QPainter, QPainterPath, QPalette, QTextDocument, QTextOption,
+)
 from PyQt6.QtWidgets import (
-    QComboBox, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QSizeGrip,
+    QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget,
 )
 from requests.exceptions import RequestException
 
@@ -11,7 +18,7 @@ from feeluown.excs import ResourceNotFound
 from feeluown.gui.helpers import esc_hide_widget
 from feeluown.gui.widgets.comment_list import CommentListModel, CommentListView
 from feeluown.gui.widgets.labels import ElidedLineLabel
-from feeluown.i18n import t
+from feeluown.i18n import human_readable_number, t
 from feeluown.library import CommentSort, SupportsSongComments, SupportsSongHotComments
 from feeluown.utils.aio import run_fn
 from feeluown.utils.reader import create_reader
@@ -20,47 +27,239 @@ from feeluown.utils.reader import create_reader
 logger = logging.getLogger(__name__)
 
 
+class _CommentDelegate(QStyledItemDelegate):
+    """Quiet metadata around readable comment text on a desktop card."""
+
+    def _fonts(self, option):
+        body = QFont(option.font)
+        metadata = QFont(body)
+        metadata.setPixelSize(12)
+        return body, metadata
+
+    def _content(self, comment):
+        content = comment.content
+        if comment.parent is not None:
+            content += f"\n\n{comment.parent.user_name}：{comment.parent.content}"
+        return content
+
+    def _body_document(self, font, width, content):
+        document = QTextDocument()
+        document.setDocumentMargin(0)
+        document.setDefaultFont(font)
+        option = document.defaultTextOption()
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        document.setDefaultTextOption(option)
+        document.setPlainText(content)
+        document.setTextWidth(width)
+        return document
+
+    def sizeHint(self, option, index):
+        body, metadata = self._fonts(option)
+        width = self.parent().viewport().width() - 12
+        content = self._content(index.data(Qt.ItemDataRole.UserRole))
+        height = math.ceil(self._body_document(body, width, content).size().height())
+        return QSize(width, height + QFontMetrics(metadata).height() * 2 + 40)
+
+    def paint(self, painter, option, index):
+        comment = index.data(Qt.ItemDataRole.UserRole)
+        body, metadata = self._fonts(option)
+        fm = QFontMetrics(metadata)
+        width = option.rect.width() - 12
+        painter.save()
+        painter.translate(option.rect.topLeft() + QPoint(0, 12))
+        painter.setFont(metadata)
+        painter.setPen(QColor(235, 238, 245, 170))
+        likes = (
+            f"♥ {human_readable_number(comment.liked_count)}"
+            if comment.liked_count != -1 else ""
+        )
+        name_width = width - fm.horizontalAdvance(likes) - 16
+        painter.drawText(QRect(0, 0, name_width, fm.height()),
+                         Qt.AlignmentFlag.AlignLeft,
+                         fm.elidedText(comment.user.name, Qt.TextElideMode.ElideRight,
+                                       name_width))
+        painter.drawText(QRect(0, 0, width, fm.height()),
+                         Qt.AlignmentFlag.AlignRight, likes)
+
+        document = self._body_document(body, width, self._content(comment))
+        painter.save()
+        painter.translate(0, fm.height() + 8)
+        context = QAbstractTextDocumentLayout.PaintContext()
+        context.palette.setColor(QPalette.ColorRole.Text, QColor(245, 246, 250))
+        document.documentLayout().draw(painter, context)
+        painter.restore()
+        if comment.time:
+            painter.setFont(metadata)
+            painter.setPen(QColor(235, 238, 245, 100))
+            timestamp = datetime.fromtimestamp(comment.time).strftime("%Y-%m-%d %H:%M")
+            painter.drawText(
+                QRect(0, fm.height() + math.ceil(document.size().height()) + 16,
+                      width, fm.height()),
+                Qt.AlignmentFlag.AlignLeft, timestamp,
+            )
+        if index.row() < index.model().rowCount() - 1:
+            painter.setPen(QColor(255, 255, 255, 22))
+            y = option.rect.height() - 13
+            painter.drawLine(0, y, width, y)
+        painter.restore()
+
+
+class _ResizeGrip(QSizeGrip):
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(QColor(235, 238, 245, 100))
+        for offset in (4, 8, 12):
+            painter.drawLine(self.width() - offset, self.height() - 2,
+                             self.width() - 2, self.height() - offset)
+
+
 class SongCommentsWindow(QWidget):
     """A separate, scrollable window for the current song's top ten comments."""
 
     def __init__(self, app, parent=None):
-        flags = Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint
-        super().__init__(parent, flags)
+        super().__init__(parent)
         self._app = app
+        self.setWindowFlags(Qt.WindowType.Window | Qt.WindowType.WindowStaysOnTopHint
+                            | Qt.WindowType.FramelessWindowHint)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setWindowTitle(t("lyric-comments"))
-        self.setMinimumSize(360, 200)
-        self.resize(500, 320)
+        self.setMinimumSize(360, 240)
+        self.resize(500, 360)
         self._setup_ui()
         app.playlist.song_changed.connect(self._request_refresh, aioqueue=True)
         esc_hide_widget(self)
 
     def _setup_ui(self):
-        self._song_label = ElidedLineLabel(parent=self)
+        self._setup_style()
+        self._header = QWidget(self)
+        self._header.setCursor(Qt.CursorShape.SizeAllCursor)
+        self._song_label = ElidedLineLabel(parent=self._header)
+        self._song_label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         font = self._song_label.font()
-        font.setBold(True)
+        font.setPixelSize(14)
+        font.setWeight(QFont.Weight.DemiBold)
         self._song_label.setFont(font)
+        close_button = self._create_button("×", t("comments-close"), self.hide)
+        header = QHBoxLayout(self._header)
+        header.setContentsMargins(0, 0, 0, 0)
+        header.addWidget(self._song_label, 1)
+        header.addWidget(close_button)
+
         self._sort_selector = QComboBox(self)
         for sort in CommentSort:
             self._sort_selector.addItem(t(f"comments-sort-{sort.value}"), sort.value)
         self._sort_selector.currentIndexChanged.connect(self._request_refresh)
-        refresh_button = QPushButton(t("comments-refresh"), self)
-        refresh_button.clicked.connect(self._request_refresh)
+        self._refresh_button = self._create_button(
+            "↻", t("comments-refresh"), self._request_refresh,
+        )
 
         self._message = QLabel(self)
         self._message.setWordWrap(True)
+        self._message.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._message.setStyleSheet("color: rgba(235, 238, 245, 170); padding: 20px;")
         self.comments_view = CommentListView(parent=self, no_scroll_v=False)
-        self._set_comments([])
+        self._setup_comments_view()
 
         toolbar = QHBoxLayout()
         toolbar.addWidget(self._sort_selector)
         toolbar.addStretch(1)
-        toolbar.addWidget(refresh_button)
+        toolbar.addWidget(self._refresh_button)
+        grip = _ResizeGrip(self)
+        grip.setFixedSize(14, 14)
+        grip.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
-        layout.addWidget(self._song_label)
+        layout.setContentsMargins(22, 12, 16, 10)
+        layout.setSpacing(8)
+        layout.addWidget(self._header)
         layout.addLayout(toolbar)
-        layout.addWidget(self._message)
+        layout.addWidget(self._message, 1)
         layout.addWidget(self.comments_view, 1)
+        layout.addWidget(grip, 0, Qt.AlignmentFlag.AlignRight)
+
+    def _setup_comments_view(self):
+        font = self.comments_view.font()
+        font.setPixelSize(15)
+        self.comments_view.setFont(font)
+        self.comments_view.setItemDelegate(_CommentDelegate(self.comments_view))
+        self.comments_view.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.comments_view.setVerticalScrollMode(
+            QAbstractItemView.ScrollMode.ScrollPerPixel,
+        )
+        self.comments_view.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff,
+        )
+        self.comments_view.setWordWrap(True)
+        self.comments_view.setAutoFillBackground(False)
+        self.comments_view.viewport().setAutoFillBackground(False)
+        fade = QLinearGradient(0, 0, 0, 1)
+        fade.setCoordinateMode(QGradient.CoordinateMode.ObjectBoundingMode)
+        fade.setColorAt(0, Qt.GlobalColor.black)
+        fade.setColorAt(0.88, Qt.GlobalColor.black)
+        fade.setColorAt(1, Qt.GlobalColor.transparent)
+        effect = QGraphicsOpacityEffect(self.comments_view)
+        effect.setOpacity(1)
+        effect.setOpacityMask(QBrush(fade))
+        self.comments_view.setGraphicsEffect(effect)
+        scrollbar = self.comments_view.verticalScrollBar()
+        scrollbar.valueChanged.connect(
+            lambda value: effect.setEnabled(value < scrollbar.maximum()),
+        )
+        scrollbar.rangeChanged.connect(
+            lambda _minimum, maximum: effect.setEnabled(scrollbar.value() < maximum),
+        )
+        self._set_comments([])
+
+    def _setup_style(self):
+        palette = self.palette()
+        for role in (QPalette.ColorRole.Text, QPalette.ColorRole.WindowText,
+                     QPalette.ColorRole.ButtonText):
+            palette.setColor(role, QColor("#ebeff5"))
+        palette.setColor(QPalette.ColorRole.Base, QColor(23, 25, 33))
+        palette.setColor(QPalette.ColorRole.Highlight, QColor(65, 70, 85))
+        palette.setColor(QPalette.ColorRole.HighlightedText, QColor("#ffffff"))
+        self.setPalette(palette)
+        self.setStyleSheet("""
+            QLabel { color: #ebeff5; background: transparent; }
+            QComboBox {
+                color: #ebeff5; background: rgba(255, 255, 255, 16);
+                border: 1px solid rgba(255, 255, 255, 20); border-radius: 8px;
+                padding: 5px 12px; min-height: 18px;
+            }
+            QComboBox:hover { background: rgba(255, 255, 255, 28); }
+            QComboBox QAbstractItemView {
+                color: #ebeff5; background: #20232d;
+                selection-background-color: #3d4253; border: 1px solid #454a59;
+                outline: none; padding: 4px;
+            }
+            QToolButton {
+                color: #ebeff5; background: transparent; border: none;
+                border-radius: 8px; font-size: 20px;
+            }
+            QToolButton:hover { background: rgba(255, 255, 255, 28); }
+            QToolButton:pressed { background: rgba(255, 255, 255, 45); }
+            QListView { background: transparent; border: none; outline: none; }
+            QScrollBar:vertical { background: transparent; width: 6px; margin: 2px 0; }
+            QScrollBar::handle:vertical {
+                background: rgba(235, 238, 245, 65); border-radius: 3px;
+                min-height: 28px;
+            }
+            QScrollBar::handle:vertical:hover { background: rgba(235, 238, 245, 110); }
+            QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+            QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
+                background: transparent;
+            }
+        """)
+
+    def _create_button(self, text, label, callback):
+        button = QToolButton(self)
+        button.setText(text)
+        button.setToolTip(label)
+        button.setAccessibleName(label)
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
+        button.setFixedSize(30, 30)
+        button.clicked.connect(callback)
+        return button
 
     @property
     def comment_sort(self):
@@ -127,3 +326,22 @@ class SongCommentsWindow(QWidget):
     def showEvent(self, event):
         super().showEvent(event)
         self._request_refresh()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        path = QPainterPath()
+        path.addRoundedRect(rect, 18, 18)
+        painter.fillPath(path, QColor(23, 25, 33))
+        painter.setPen(QColor(255, 255, 255, 28))
+        painter.drawPath(path)
+
+    def mousePressEvent(self, event):
+        if (event.button() == Qt.MouseButton.LeftButton
+                and self._header.geometry().contains(event.position().toPoint())):
+            if not self.windowHandle().startSystemMove():
+                logger.error("The window system does not support moving song comments")
+            event.accept()
+            return
+        super().mousePressEvent(event)

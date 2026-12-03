@@ -233,15 +233,13 @@ class LyricWindow(QWidget):
             self._mini_container.setFixedSize(self.island.size())
             self.setFixedSize(self.island.size())
 
-    def show_comments(self, sort=None):
+    def show_comments(self):
         if self._comments_window is None:
             from feeluown.gui.components.song_comments import SongCommentsWindow
 
             self._comments_window = SongCommentsWindow(self._app, parent=self)
-            self._comments_window.resize(max(360, self.width()), 320)
+            self._comments_window.resize(max(360, self.width()), 360)
         window = self._comments_window
-        if sort is not None:
-            window.set_comment_sort(sort)
         if not window.isVisible():
             window.show()
             position = self.frameGeometry().bottomLeft() + QPoint(0, 8)
@@ -277,27 +275,12 @@ class LyricWindow(QWidget):
             action.triggered.connect(
                 lambda checked, mode=mode: self.set_display_mode(mode)
             )
-        comments_menu = menu.addMenu(t("lyric-comments"))
-        show_comments = comments_menu.addAction(t("lyric-comments-show"))
+        show_comments = menu.addAction(t("lyric-comments-show"))
         show_comments.setCheckable(True)
         show_comments.setChecked(
             self._comments_window is not None and self._comments_window.isVisible()
         )
         show_comments.toggled.connect(self._set_comments_visible)
-        comments_menu.addSeparator()
-        comment_group = QActionGroup(comments_menu)
-        comment_group.setExclusive(True)
-        current_sort = (
-            self._comments_window.comment_sort.value
-            if self._comments_window is not None else "hot"
-        )
-        for sort in ("hot", "recommended", "latest"):
-            action = comments_menu.addAction(t(f"comments-sort-{sort}"))
-            action.setData(sort)
-            action.setCheckable(True)
-            action.setChecked(sort == current_sort)
-            comment_group.addAction(action)
-            action.triggered.connect(lambda checked, sort=sort: self.show_comments(sort))
         menu.addSeparator()
         if self.display_mode == "classic":
             self._inner.add_settings_actions(menu)
