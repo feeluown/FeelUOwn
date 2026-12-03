@@ -136,7 +136,10 @@ class SongCommentsWindow(QWidget):
         self.setMinimumSize(360, 240)
         self.resize(500, 360)
         self._setup_ui()
-        app.theme_mgr.theme_changed.connect(self._setup_style)
+        # Wait until Qt finishes repolishing widgets for the system theme change.
+        app.theme_mgr.theme_changed.connect(
+            self._setup_style, Qt.ConnectionType.QueuedConnection,
+        )
         app.playlist.song_changed.connect(self._request_refresh, aioqueue=True)
         esc_hide_widget(self)
 

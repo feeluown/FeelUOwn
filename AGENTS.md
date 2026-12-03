@@ -71,6 +71,8 @@ Practical conventions:
 - Keep comments/docstrings in English.
 - For Qt widgets, prefer a `setup_ui` style split when code grows.
 - Handle expected provider/network failures at GUI boundaries.
+- For stylesheets or custom colors, check both light and dark themes and live
+  system-theme switching with the UI open.
 
 Trust established contracts and let unexpected errors surface. Avoid defensive
 checks, compatibility fallbacks, and extra state unless a concrete requirement
