@@ -8,6 +8,7 @@ from PyQt6.QtCore import QDir, QTimer
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QWidget
 
 from feeluown.debug import *  # noqa
+from feeluown.gui.theme import ThemeManager
 from feeluown.library import BriefSongModel, BriefUserModel, CommentModel, CommentSort
 from feeluown.player import State
 from feeluown.player.lyric import Line, Lyric
@@ -163,9 +164,14 @@ class _DebugCommentsProvider:
         return ranked[sort][:limit]
 
 
-def create_mini_player_debug_app():
+def create_mini_player_debug_app(theme="auto"):
     provider = _DebugCommentsProvider()
-    return SimpleNamespace(
+    qapp = QApplication.instance()
+    app = SimpleNamespace(
+        config=SimpleNamespace(THEME=theme),
+        started=Signal(),
+        palette=qapp.palette,
+        setPalette=qapp.setPalette,
         player=_MiniPlayerDebugPlayer(),
         playlist=_MiniPlayerDebugPlaylist(),
         live_lyric=_MiniPlayerDebugLiveLyric(),
@@ -173,6 +179,9 @@ def create_mini_player_debug_app():
             get=lambda source: provider if source == provider.identifier else None,
         ),
     )
+    app.theme_mgr = ThemeManager(app)
+    app.theme_mgr.initialize()
+    return app
 
 
 def start_mini_player_debug_updates(app, parent):
@@ -201,6 +210,8 @@ def run_lyric_debug(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--comments", action="store_true",
                         help="show multiline lyrics and sample song comments")
+    parser.add_argument("--theme", choices=("auto", "light", "dark"), default="auto",
+                        help="choose the preview's application theme")
     args = parser.parse_args(argv)
     qapp = QApplication([])
     qapp.setQuitOnLastWindowClosed(False)
@@ -209,7 +220,7 @@ def run_lyric_debug(argv=None):
         finished = asyncio.Event()
         qapp.lastWindowClosed.connect(finished.set)
         Signal.setup_aio_support()
-        app = create_mini_player_debug_app()
+        app = create_mini_player_debug_app(theme=args.theme)
         app.task_mgr = TaskManager()
         window = LyricWindow(app)
         QShortcut(QKeySequence.StandardKey.Quit, window).activated.connect(finished.set)
