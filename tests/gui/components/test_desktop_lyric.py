@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 import pytest_asyncio
 from PyQt6.QtCore import QBuffer, QIODevice
-from PyQt6.QtGui import QColor, QFontMetrics, QImage
+from PyQt6.QtGui import QColor, QFontMetrics, QImage, QKeySequence
 from PyQt6.QtWidgets import QStyleOptionViewItem
 
 from feeluown.gui.components.desktop_lyric import DesktopLyricCard
@@ -143,6 +143,120 @@ async def test_desktop_lyrics_update_neighbor_sizes_on_playback_seek_and_replace
     await Signal.aioqueue.async_q.join()
     assert view.count() == 0
     assert view.currentItem() is None
+
+
+@pytest.mark.asyncio
+async def test_desktop_lyrics_font_shortcuts_resize_all_rows_and_preserve_selection(
+    qtbot, qapp, lyric_app
+):
+    lyric = Lyric.from_content("\n".join(
+        f"[00:{row + 1:02d}]Line {row}" for row in range(24)
+    ))
+    lyric.update_position(9)
+    lyric_app.live_lyric.current_lyrics = (lyric, None)
+    card = DesktopLyricCard(lyric_app)
+    qtbot.addWidget(card)
+    card.resize(500, 360)
+    card.show()
+    card.activateWindow()
+    view = card.lyric_view
+    view.setFocus()
+    view.setCurrentRow(12)
+    qapp.processEvents()
+    original = _row_sizes(view)
+
+    for shortcut, offset in (
+        ("Ctrl+=", 1),
+        (QKeySequence.StandardKey.ZoomIn, 2),
+        (QKeySequence.StandardKey.ZoomOut, 1),
+        (QKeySequence.StandardKey.ZoomOut, 0),
+    ):
+        key = QKeySequence(shortcut)[0]
+        qtbot.keyClick(view, key.key(), modifier=key.keyboardModifiers())
+        qapp.processEvents()
+        assert view.currentRow() == 12
+        sizes = _row_sizes(view)
+        assert [size for size, _ in sizes] == [
+            size + offset for size, _ in original
+        ]
+        assert all(height >= old_height for (_, height), (_, old_height)
+                   in zip(sizes, original))
+    assert sizes == original
+
+
+@pytest.mark.asyncio
+async def test_desktop_lyrics_keep_zoom_after_playback_and_song_changes(
+    qtbot, qapp, lyric_app
+):
+    lyric = Lyric.from_content("\n".join(
+        f"[00:{row + 1:02d}]Line {row}" for row in range(24)
+    ))
+    lyric.update_position(9)
+    lyric_app.live_lyric.current_lyrics = (lyric, None)
+    card = DesktopLyricCard(lyric_app)
+    qtbot.addWidget(card)
+    card.resize(500, 360)
+    card.show()
+    view = card.lyric_view
+    view.zoom(3)
+    qapp.processEvents()
+    profile = _row_sizes(view)[8:13]
+
+    lyric.update_position(10)
+    lyric_app.live_lyric.line_changed.emit(Line(lyric.current_s, "", False))
+    qapp.processEvents()
+    assert view.currentRow() == 9
+    assert _row_sizes(view)[9:14] == profile
+
+    replacement = Lyric.from_content("\n".join(
+        f"[00:{row + 1:02d}]New line {row}" for row in range(24)
+    ))
+    replacement.update_position(13)
+    lyric_app.live_lyric.lyrics_changed.emit(replacement, None)
+    await Signal.aioqueue.async_q.join()
+    qapp.processEvents()
+    assert view.currentRow() == 12
+    assert _row_sizes(view)[12:17] == profile
+
+
+@pytest.mark.asyncio
+async def test_desktop_lyrics_zoom_without_current_line_and_at_minimum_size(
+    qtbot, qapp, lyric_app
+):
+    lyric = Lyric.from_content("[00:01]Current line")
+    lyric.update_position(1)
+    lyric_app.live_lyric.current_lyrics = (lyric, None)
+    card = DesktopLyricCard(lyric_app)
+    qtbot.addWidget(card)
+    card.show()
+    qapp.processEvents()
+    view = card.lyric_view
+    base_size = view.font().pixelSize()
+    highlight_difference = view.currentItem().font().pixelSize() - base_size
+
+    lyric_app.live_lyric.lyrics_changed.emit(None, None)
+    await Signal.aioqueue.async_q.join()
+    view.zoom(1)
+    assert view.font().pixelSize() == base_size + 1
+    assert view.count() == 0
+
+    replacement = Lyric.from_content("[00:10]First line\n[00:20]Second line")
+    lyric_app.live_lyric.lyrics_changed.emit(replacement, None)
+    await Signal.aioqueue.async_q.join()
+    qapp.processEvents()
+    assert view.currentItem() is None
+    assert [size for size, _ in _row_sizes(view)] == [base_size + 1] * 2
+
+    view.zoom(-100)
+    for _ in range(3):
+        view.zoom(-1)
+    assert view.font().pixelSize() == 1
+    replacement.update_position(10)
+    lyric_app.live_lyric.line_changed.emit(Line(replacement.current_s, "", False))
+    assert view.currentItem().font().pixelSize() == 1 + highlight_difference
+    view.zoom(1)
+    assert view.font().pixelSize() == 2
+    assert view.currentItem().font().pixelSize() == 2 + highlight_difference
 
 
 @pytest.mark.asyncio

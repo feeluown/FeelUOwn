@@ -1,8 +1,10 @@
 from PyQt6.QtCore import Qt, QRectF
 from PyQt6.QtGui import (
     QColor, QFont, QFontMetrics, QImage, QLinearGradient, QPainter, QPainterPath,
+    QKeySequence, QShortcut,
 )
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QSizeGrip,
     QStyledItemDelegate,
     QStyleOptionViewItem,
@@ -11,7 +13,7 @@ from PyQt6.QtWidgets import (
 )
 
 from feeluown.gui.components.nowplaying import NowplayingLyricView
-from feeluown.gui.helpers import elided_text, to_cover_media_by_source
+from feeluown.gui.helpers import elided_text, resize_font, to_cover_media_by_source
 from feeluown.utils.aio import run_afn
 
 
@@ -61,6 +63,20 @@ class _FadingLyricDelegate(QStyledItemDelegate):
         painter.restore()
 
 
+class _DesktopLyricView(NowplayingLyricView):
+    def zoom(self, delta):
+        font = self.font()
+        old_size = font.pixelSize()
+        resize_font(font, delta)
+        self._highlight_font_size += font.pixelSize() - old_size
+        self.setFont(font)
+        current = self.currentItem()
+        self.on_item_changed(current, None)
+        self.doItemsLayout()
+        if current is not None:
+            self.scrollToItem(current, QAbstractItemView.ScrollHint.PositionAtCenter)
+
+
 class DesktopLyricCard(QWidget):
     """Multiline desktop lyrics over a softened album cover."""
 
@@ -77,12 +93,21 @@ class DesktopLyricCard(QWidget):
         self.drag_area.setFixedHeight(12)
         self.drag_area.setCursor(Qt.CursorShape.SizeAllCursor)
 
-        self.lyric_view = NowplayingLyricView(self._app, parent=self)
+        self.lyric_view = _DesktopLyricView(self._app, parent=self)
         self.lyric_view.setItemDelegate(_FadingLyricDelegate(self.lyric_view))
         self.lyric_view.currentItemChanged.connect(self.lyric_view.doItemsLayout)
         self.lyric_view.setAutoFillBackground(False)
         self.lyric_view.viewport().setAutoFillBackground(False)
         self.lyric_view.set_lyric(self._app.live_lyric.current_lyrics[0])
+        QShortcut(QKeySequence.StandardKey.ZoomIn, self).activated.connect(
+            lambda: self.lyric_view.zoom(+1)
+        )
+        QShortcut(QKeySequence.StandardKey.ZoomOut, self).activated.connect(
+            lambda: self.lyric_view.zoom(-1)
+        )
+        QShortcut(QKeySequence("Ctrl+="), self).activated.connect(
+            lambda: self.lyric_view.zoom(+1)
+        )
         self.size_grip = QSizeGrip(self)
         self.size_grip.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
 

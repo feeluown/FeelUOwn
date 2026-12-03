@@ -4,7 +4,9 @@ from types import SimpleNamespace
 import pytest
 
 from PyQt6.QtCore import QEvent, QPoint, QPointF, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QGuiApplication, QMouseEvent, QPalette, QWheelEvent
+from PyQt6.QtGui import (
+    QColor, QGuiApplication, QKeySequence, QMouseEvent, QPalette, QWheelEvent,
+)
 from PyQt6.QtWidgets import QApplication, QListWidget, QWidget
 
 from feeluown.ai import SongSuggestion
@@ -1161,6 +1163,40 @@ async def test_lyric_multiline_shows_current_lyrics_and_tracks_updates(qtbot, ap
         assert view.currentItem() is None
     finally:
         Signal.teardown_aio_support()
+
+
+def test_lyric_font_shortcuts_only_resize_the_visible_mode(qtbot, app_mock):
+    _prepare_lyric_window_app(app_mock)
+    window = LyricWindow(app_mock)
+    qtbot.addWidget(window)
+    window.set_display_mode("multiline")
+    window.show()
+    window.activateWindow()
+    qtbot.waitUntil(window.isActiveWindow)
+    view = window._multiline_view
+    original_size = view.font().pixelSize()
+    classic_font = window._inner.font()
+
+    qtbot.keyClick(window, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
+    assert view.font().pixelSize() == original_size + 1
+    assert window._inner.font() == classic_font
+
+    window.set_display_mode("classic")
+    qtbot.keyClick(window, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
+    assert window._inner.font() != classic_font
+    assert view.font().pixelSize() == original_size + 1
+    classic_font = window._inner.font()
+
+    window.set_display_mode("mini")
+    qtbot.keyClick(window, Qt.Key.Key_Equal, Qt.KeyboardModifier.ControlModifier)
+    assert window._inner.font() == classic_font
+    assert view.font().pixelSize() == original_size + 1
+
+    window.set_display_mode("multiline")
+    key = QKeySequence(QKeySequence.StandardKey.ZoomOut)[0]
+    qtbot.keyClick(view, key.key(), key.keyboardModifiers())
+    assert view.font().pixelSize() == original_size
+    assert window._inner.font() == classic_font
 
 
 def test_lyric_multiline_remembers_independent_size_and_restores_state(qtbot, app_mock):
