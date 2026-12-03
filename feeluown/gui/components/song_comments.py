@@ -200,6 +200,7 @@ class SongCommentsWindow(QWidget):
         effect = QGraphicsOpacityEffect(self.comments_view)
         effect.setOpacity(1)
         effect.setOpacityMask(QBrush(fade))
+        effect.setEnabled(False)
         self.comments_view.setGraphicsEffect(effect)
         scrollbar = self.comments_view.verticalScrollBar()
         scrollbar.valueChanged.connect(
