@@ -65,7 +65,9 @@ Primary docs:
 
 Practical conventions:
 - Prefer small, focused changes.
-- Add/adjust tests for behavior changes under `feeluown/`.
+- Add/adjust unit tests for non-GUI changes and `gui/widgets/`. Debug
+  `gui/uimain/` and `gui/components/` via `__main__` instead of adding unit tests
+  by default.
 - Keep comments/docstrings in English.
 - For Qt widgets, prefer a `setup_ui` style split when code grows.
 - Handle expected provider/network failures at GUI boundaries.
