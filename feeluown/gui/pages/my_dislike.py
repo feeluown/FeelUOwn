@@ -1,3 +1,4 @@
+# pylint: disable=duplicate-code
 from feeluown.app.gui_app import GuiApp
 from feeluown.i18n import t
 from feeluown.library import ModelType
@@ -18,7 +19,8 @@ async def render(req, **kwargs):
     tab_index = int(req.query.get("tab_index", 0))
     pvd_ui = app.current_pvd_ui_mgr.get()
     if pvd_ui is None:
-        return await render_error_message(app, t("provider-unknown-cannot-view"))
+        await render_error_message(app, t("provider-unknown-cannot-view"))
+        return
 
     scroll_area = ScrollArea()
     # it should not use TableContainer.songs_table to show
@@ -69,7 +71,7 @@ class DislikeRenderer(Renderer, TabBarRendererMixin):
             res_type = "unknown"
 
         if res_type:
-            return await render_error_message(
+            await render_error_message(
                 self._app,
                 t(
                     "provider-unsupported",
@@ -77,6 +79,7 @@ class DislikeRenderer(Renderer, TabBarRendererMixin):
                     resType=res_type,
                 ),
             )
+            return
         else:
             show_handler(reader)
         # Do not show playall button.
