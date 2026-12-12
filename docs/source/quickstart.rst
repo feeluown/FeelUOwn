@@ -92,12 +92,17 @@ macOS
 Windows
 ~~~~~~~
 
-你可以从 `发布页 <https://github.com/feeluown/distribution/releases>`_ 直接下载打包好的压缩包。
+你可以从 `发布页 <https://github.com/feeluown/distribution/releases>`_ 直接下载打包好的压缩包
+（x64 请选择 ``FeelUOwn-windows-x64.zip``，ARM64 请选择 ``FeelUOwn-windows-arm64.zip``）。
 也可以按照如下步骤手动进行安装：
 
-1. 安装 Python 3，参考 `链接 <https://www.python.org/downloads/windows/>` （请勿从应用商店安装）
-2. 下载 `mpv-1.dll <https://github.com/feeluown/FeelUOwn/releases/latest>`_ ，
-   将 mpv-1.dll 放入 ``C:\Windows\System32`` 目录。
+1. 安装 Python 3，参考 `链接 <https://www.python.org/downloads/windows/>` （请勿从应用商店安装；
+   ARM64 机器请安装 ARM64 版本的 Python，以便安装到原生 ARM64 依赖）
+2. 下载 mpv 动态库并将其放入 ``C:\Windows\System32`` 目录：
+   x64 可下载 `mpv-1.dll <https://github.com/feeluown/FeelUOwn/releases/latest>`_ ；
+   ARM64 请从 `mpv-player/mpv 发布页 <https://github.com/mpv-player/mpv/releases>`_
+   下载 ``libmpv-v*-aarch64-w64-mingw32-gpl.zip`` 并解压出其中的 ``libmpv-2.dll``
+   （FeelUOwn 会优先尝试 ``mpv-1.dll``，找不到时自动回退到 ``libmpv-2.dll``）。
 3. 安装 PyQt6，在 cmd 中运行 ``pip3 install PyQt6 -i https://pypi.douban.com/simple``
 4. 安装 feeluown，在 cmd 中运行 ``pip3 install feeluown[battery,win32]``
 5. 在 cmd 中运行 ``python -m feeluown genicon`` 命令，可以生成桌面图标
