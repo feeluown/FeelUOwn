@@ -1,3 +1,4 @@
+# pylint: disable=duplicate-code
 from feeluown.app.gui_app import GuiApp
 from feeluown.library import ModelType
 from feeluown.utils.aio import run_fn
@@ -21,7 +22,8 @@ async def render(req, **kwargs):
     tab_index = int(req.query.get("tab_index", 0))
     pvd_ui = app.current_pvd_ui_mgr.get()
     if pvd_ui is None:
-        return await render_error_message(app, t("provider-unknown-cannot-view"))
+        await render_error_message(app, t("provider-unknown-cannot-view"))
+        return
 
     ui.right_panel.set_body(ui.right_panel.scrollarea)
     table_container = ui.right_panel.table_container
@@ -75,7 +77,7 @@ class MyFavRenderer(Renderer, TabBarRendererMixin):
             else:
                 media_type = "video"
         if media_type:
-            return await render_error_message(
+            await render_error_message(
                 self._app,
                 t(
                     "provider-missing-favorite",
@@ -83,6 +85,7 @@ class MyFavRenderer(Renderer, TabBarRendererMixin):
                     mediaType=media_type,
                 ),
             )
+            return
         else:
             show_handler(reader)
 
