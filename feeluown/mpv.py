@@ -39,17 +39,21 @@ import re
 import traceback
 
 _env_name = "MPV_DYLIB_PATH"
-_nt_err_msg = ('Cannot find mpv-1.dll in your system %PATH%. One way to deal with this is to ship mpv-1.dll '
+# Windows x64 bundles historically ship mpv-1.dll (libmpv v1), while current
+# official mpv-player/mpv Windows ARM64 builds only provide libmpv-2.dll.
+# Try the old name first for backward compatibility, then the new names.
+_nt_mpv_dylib_candidates = ('mpv-1.dll', 'libmpv-2.dll', 'mpv-2.dll')
+_nt_err_msg = ('Cannot find mpv-1.dll or libmpv-2.dll in your system %PATH%. One way to deal with this is to ship the DLL '
                'with your script and put the directory your script is in into %PATH% before "import mpv": '
                'os.environ["PATH"] = os.path.dirname(__file__) + os.pathsep + os.environ["PATH"] '
-               'If mpv-1.dll is located elsewhere, you can add that path to os.environ["PATH"].')
+               'If the DLL is located elsewhere, you can add that path to os.environ["PATH"] or set MPV_DYLIB_PATH to the full DLL path.')
 _nix_err_msg = ("Cannot find libmpv in the usual places. Depending on your distro, you may try installing an "
                 "mpv-devel or mpv-libs package. If you have libmpv around but this script can't find it, consult "
                 "the documentation for ctypes.util.find_library which this script uses to look up the library "
                 "filename.")
 
 if os.name == 'nt':
-    _default_mpv_dylib = 'mpv-1.dll'
+    _default_mpv_dylibs = _nt_mpv_dylib_candidates
     _err_msg = _nt_err_msg
     fs_enc = 'utf-8'
 else:
@@ -59,7 +63,7 @@ else:
     # still better than segfaulting, we are setting LC_NUMERIC to "C".
     locale.setlocale(locale.LC_NUMERIC, 'C')
 
-    _default_mpv_dylib = 'mpv'
+    _default_mpv_dylibs = ('mpv',)
     _err_msg = _nix_err_msg
     fs_enc = sys.getfilesystemencoding()
 
@@ -67,7 +71,11 @@ _user_mpv_dylib = os.environ.get(_env_name, None)
 if _user_mpv_dylib is not None:
     backend = CDLL(_user_mpv_dylib)
 else:
-    _dll = ctypes.util.find_library(_default_mpv_dylib)
+    _dll = None
+    for _candidate in _default_mpv_dylibs:
+        _dll = ctypes.util.find_library(_candidate)
+        if _dll is not None:
+            break
     if _dll is None:
         raise OSError(_err_msg)
     backend = CDLL(_dll)
