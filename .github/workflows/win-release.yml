@@ -9,6 +9,8 @@ on:
 
 jobs:
   build-n-publish:
+    env:
+      PYTHONIOENCODING: utf-8
     strategy:
       fail-fast: false
       matrix:
