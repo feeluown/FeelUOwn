@@ -23,6 +23,7 @@ FeelUOwn is a stable, user-friendly, and highly customizable music player.
 - High Playability:
   - Provides an interactive control protocol based on TCP
   - Provides an MCP server (experimental) for programmatic player/resource control
+  - Let a connected assistant [curate a radio program](skills/feeluown-radio/SKILL.md) that keeps playing after the chat closes
   - Text-based playlists, easy to share with friends and sync across devices
   - Supports Python-based configuration file `.fuorc`, similar to `.vimrc` and `.emacs`
 

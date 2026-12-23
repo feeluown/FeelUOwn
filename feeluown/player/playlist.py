@@ -1,9 +1,10 @@
 import asyncio
 import logging
 import random
+from dataclasses import dataclass
 from enum import IntEnum, Enum
-from typing import Optional, TYPE_CHECKING
-from threading import Lock
+from typing import Optional, Sequence, TYPE_CHECKING
+from threading import RLock
 
 from feeluown.excs import ProviderIOError
 from feeluown.utils import aio
@@ -93,6 +94,15 @@ class PlaylistPlayModelStage(IntEnum):
     load_media = 50
 
 
+@dataclass
+class PlaylistSnapshot:
+    songs: DedupList
+    shuffled: Optional[list]
+    bad_songs: DedupList
+    current_song: Optional[SongModel]
+    playback_mode: PlaybackMode
+
+
 class Playlist:
     def __init__(
         self,
@@ -121,7 +131,7 @@ class Playlist:
         self._normal_mode_playback_mode = playback_mode
 
         #: store value for ``current_song`` property
-        self._current_song = None
+        self._current_song: Optional[SongModel] = None
         self._current_song_mv = None
 
         #: songs whose url is invalid
@@ -129,15 +139,12 @@ class Playlist:
 
         # A data structure to store the song list.
         self._songs = DedupList(songs or [])
-        self._shuffled_songs = None
-        self._queue = self._songs  # A pointer the the current song list.
+        self._shuffled_songs: Optional[list] = None
+        self._queue: list = self._songs  # Points to the current playback order.
 
-        # Acquire this lock before changing _current_song or _songs.
-        # NOTE: some methods emit some signal while holding the lock,
-        #   the signal handler should pay much attention to avoid deadlock.
-        #   One thing is that the signal handler should not call any method
-        #   that requires the lock!!!
-        self._queue_lock = Lock()
+        # Protect the queue and cursor from concurrent MPV callbacks. A program
+        # commit groups several synchronous playlist operations under this lock.
+        self._queue_lock = RLock()
 
         self.audio_select_policy = audio_select_policy
 
@@ -167,6 +174,12 @@ class Playlist:
         self.songs_removed = Signal()  # (index, count)
         self.songs_added = Signal()  # (index, count)
         self.songs_reordered = Signal()  # ()
+        self.cleared = Signal()
+        self.external_play_requested = Signal()
+        # User actions, distinct from queue refreshes and automatic advances.
+        self.song_removed = Signal()
+        self.song_skipped = Signal()
+        self.song_play_failed = Signal()
         # .. versionadded:: 3.9.0
         #    The *play_model_handling* signal.
         self.play_model_handling = Signal()
@@ -176,6 +189,10 @@ class Playlist:
 
         self._app.player.media_finished.connect(self._on_media_finished)
         self.song_changed.connect(self._on_song_changed)
+
+    def queue_transaction(self):
+        """Group synchronous queue operations. Never await while holding this lock."""
+        return self._queue_lock
 
     @property
     def mode(self):
@@ -390,7 +407,11 @@ class Playlist:
         just remove it.
         """
         with self._queue_lock:
+            if song not in self._queue:
+                return
             self.remove_no_lock(song)
+            if song not in self._queue:
+                self.song_removed.emit(song)
 
     def _replace_song_no_lock(self, model, umodel):
         index = self._queue.index(model)
@@ -403,6 +424,7 @@ class Playlist:
 
     def clear(self):
         """remove all songs from playlists"""
+        self.cancel_pending_playback()
         with self._queue_lock:
             if self.current_song is not None:
                 self.set_current_song_none()
@@ -411,6 +433,45 @@ class Playlist:
             if length > 0:
                 self.songs_removed.emit(0, length)
             self._bad_songs.clear()
+        self.cleared.emit()
+
+    def cancel_pending_playback(self):
+        """Prevent a late upgrade or media lookup from restarting playback."""
+        for name in (TASK_PLAY_MODEL, TASK_SET_CURRENT_MODEL):
+            self._app.task_mgr.get_or_create(name).cancel()
+
+    def snapshot(self) -> PlaylistSnapshot:
+        """Capture both the library order and the actual playback order."""
+        with self._queue_lock:
+            return PlaylistSnapshot(
+                self._songs[:],
+                self._shuffled_songs[:] if self._shuffled_songs is not None else None,
+                self._bad_songs[:], self.current_song, self.playback_mode,
+            )
+
+    def restore(self, snapshot: PlaylistSnapshot):
+        """Keep a still-playing anchor, otherwise continue after it."""
+        self.playback_mode = snapshot.playback_mode
+        with self._queue_lock:
+            keep = (self.current_song is not None
+                    and self.current_song == snapshot.current_song)
+            if not keep:
+                self.cancel_pending_playback()
+                if self.current_song is not None:
+                    self._app.player.stop()
+            self._songs = snapshot.songs
+            self._shuffled_songs = snapshot.shuffled
+            self._queue = (self._shuffled_songs if self._shuffled_songs is not None
+                           else self._songs)
+            self._bad_songs = snapshot.bad_songs
+            self._current_song = snapshot.current_song
+            self.songs_reordered.emit(0, len(self._queue))
+            if keep:
+                return
+            target = self._get_next_song_no_lock()
+            self.set_existing_song_as_current_song(target)
+        if target is not None:
+            self._app.player.resume()
 
     def list(self):
         """Get all songs in playlists"""
@@ -442,6 +503,16 @@ class Playlist:
         if current_index is None:
             return list(self._queue)
         return list(self._queue[current_index + 1:])
+
+    def replace_fm_candidates(self, songs: Sequence[BriefSongModel]):
+        """Publish one queue change without reloading the current media."""
+        with self._queue_lock:
+            assert self.mode is PlaylistMode.fm
+            index = self.current_song_index()
+            prefix = self._queue[:0 if index is None else index + 1]
+            self._songs = self._queue = DedupList([*prefix, *songs])
+            self._bad_songs = DedupList(s for s in self._bad_songs if s in prefix)
+            self.songs_reordered.emit(0, len(self._queue))
 
     def list_unshuffled(self):
         """Get all songs in original order"""
@@ -547,8 +618,6 @@ class Playlist:
         """
         Requires: acquire `_queue_lock` before calling this method.
         """
-        assert self._queue_lock.locked()
-
         if self.current_song is None:
             return self._get_good_song()
 
@@ -590,8 +659,12 @@ class Playlist:
         with self._queue_lock:
             return self._get_previous_song_no_lock()
 
-    async def a_next(self):
-        self.next()
+    async def a_next(self, failed_song=None):
+        # A deferred failure must not skip a newer selection or restart a
+        # stopped player.
+        with self._queue_lock:
+            if failed_song is None or self.current_song == failed_song:
+                self._next_no_lock()
 
     def _next_no_lock(self):
         """
@@ -617,12 +690,19 @@ class Playlist:
 
             The expected song to play is D. So lock is needed here.
         """
+        song = self.current_song
+        task = self._advance()
+        if song is not None:
+            self.song_skipped.emit(song)
+        return task
+
+    def _advance(self):
         with self._queue_lock:
             return self._next_no_lock()
 
     def _on_media_finished(self):
         # Play next model when current media is finished.
-        self.next()
+        self._advance()
 
     def _on_song_changed(self, song):
         self._app.task_mgr.run_afn_preemptive(self._fetch_current_song_mv, song)
@@ -671,7 +751,8 @@ class Playlist:
             self.set_current_song_none()
             return None
 
-        if self.mode is PlaylistMode.fm and song not in self._queue:
+        if song not in self._queue:
+            self.external_play_requested.emit()
             self.mode = PlaylistMode.normal
 
         target_song = song  # The song to be set.
@@ -690,7 +771,8 @@ class Playlist:
         except ProviderIOError as e:
             # FIXME: This may cause infinite loop when the prepare media always fails
             logger.error(f"prepare media failed: {e}, try next song")
-            run_afn(self.a_next)
+            self.song_play_failed.emit(song)
+            run_afn(self.a_next, song)
             return
         except Exception as e:  # noqa
             # When the exception is unknown, we mark the song as bad.
@@ -733,7 +815,8 @@ class Playlist:
             self.batch_add(song.children)
             await self.a_set_current_song(song.children[0])
         else:
-            run_afn(self.a_next)
+            self.song_play_failed.emit(song)
+            run_afn(self.a_next, song)
         return
 
     async def find_and_use_standby(self, song):
@@ -774,8 +857,9 @@ class Playlist:
             self.song_changed.emit(song)
             self.song_changed_v2.emit(song, media)
         if media is None:
+            self.song_play_failed.emit(song)
             self._app.show_msg(t("track-skip-to-next"))
-            run_afn(self.a_next)
+            run_afn(self.a_next, song)
         else:
             kwargs = {}
             if not self._app.has_gui:
@@ -852,6 +936,9 @@ class Playlist:
         self._app.player.stop()
         if model is None:
             return
+        if model not in self._queue:
+            # Revoke the old program before a potentially slow upgrade.
+            self.external_play_requested.emit()
         self.play_model_handling.emit()
         if ModelType(model.meta.model_type) is ModelType.song:
             fn = self.a_set_current_song
@@ -881,7 +968,7 @@ class Playlist:
             await self._app.task_mgr.run_afn_preemptive(
                 fn, model, name=TASK_SET_CURRENT_MODEL
             )
-        except:  # noqa
+        except Exception:  # noqa
             logger.exception(f"play model({model}) failed")
         else:
             self._app.player.resume()

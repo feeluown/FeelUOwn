@@ -17,6 +17,7 @@ from feeluown.i18n import t
 from feeluown.player import PlaybackMode, SongsRadio
 from feeluown.gui.helpers import fetch_cover_wrapper, esc_hide_widget
 from feeluown.gui.components.ai_radio_config import AIRadioConfigView
+from feeluown.gui.components.radio_program import RadioProgramView
 from feeluown.gui.components.player_playlist import (
     PlayerPlaylistView,
     FMCandidatePlaylistDelegate,
@@ -71,6 +72,8 @@ class PlaylistOverlay(QWidget):
         self._view_options = dict(row_height=60, no_scroll_v=False)
         self._player_playlist_view = PlayerPlaylistView(self._app, **self._view_options)
         self._ai_radio_config_view = AIRadioConfigView(self._app, self)
+        self._program_view = RadioProgramView(app.fm.program, self)
+        app.fm.program.changed.connect(self._update_program, aioqueue=True)
 
         # AutoFillBackground should be disabled for PlaylistOverlay so that shadow
         # effects can be simulated. AutoFillBackground should be enabled for tabbar.
@@ -116,6 +119,7 @@ class PlaylistOverlay(QWidget):
         self._layout.addWidget(self._tabbar)
         self._layout.addLayout(self._btn_layout)
         self._layout.addLayout(self._btn_layout2)
+        self._layout.addWidget(self._program_view)
         self._layout.addLayout(self._stacked_layout)
         self._layout.addWidget(self._ai_radio_config_view)
 
@@ -166,6 +170,9 @@ class PlaylistOverlay(QWidget):
             radio_active and self._tabbar.currentIndex() == 0
         )
 
+    def _update_program(self):
+        self._program_view.refresh(self._tabbar.currentIndex() == 0)
+
     def _show_ai_chat_overlay(self):
         overlay = self._app.ui.ai_chat_overlay
         if overlay is not None:
@@ -176,6 +183,8 @@ class PlaylistOverlay(QWidget):
         if not self.isVisible():
             return
 
+        view: SongMiniCardListView
+        delegate: SongMiniCardListDelegate
         if index == 0:
             self._show_btns()
             view = self._player_playlist_view
@@ -206,6 +215,7 @@ class PlaylistOverlay(QWidget):
         view.setItemDelegate(delegate)
         self._stacked_layout.addWidget(view)
         self._stacked_layout.setCurrentWidget(view)
+        self._update_program()
         self._update_ai_radio_config_visibility()
 
     def _hide_btns(self):

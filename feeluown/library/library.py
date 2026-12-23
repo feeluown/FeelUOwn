@@ -252,6 +252,28 @@ class Library:
             logger.exception(f"get standby:{standby} media failed")
         return media
 
+    async def a_match_song_by_name(
+        self, title: str, artists_name: str
+    ) -> Optional[BriefSongModel]:
+        """Resolve a suggestion without stripping recording/version qualifiers."""
+        def normalize(value):
+            return " ".join(value.split()).casefold()
+
+        def score(origin, candidate):
+            return float(
+                normalize(origin.title) == normalize(candidate.title)
+                and normalize(origin.artists_name) == normalize(candidate.artists_name)
+            )
+
+        suggestion = BriefSongModel(
+            identifier="suggestion", title=title, artists_name=artists_name
+        )
+        matches = await self.a_list_song_standby_v3(
+            suggestion,
+            SongStandbyOptions(score_fn=score, single_full_score_per_source=True),
+        )
+        return matches[0] if matches else None
+
     async def a_list_song_standby_v3(
         self,
         song,
@@ -312,8 +334,8 @@ class Library:
         score_fn = options.score_fn or get_standby_score
         limit_per_source = max(options.limit_per_source, 1)
 
-        scored_standbys = []
-        standby_counter = Counter()
+        scored_standbys: list[tuple[BriefSongModel, float]] = []
+        standby_counter: Counter[str] = Counter()
         full_score_sources = set()
         async for result in self.a_search(query, source_in=source_in):
             if result is None:

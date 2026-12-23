@@ -25,7 +25,7 @@ def test_when_playlist_fm_mode_exited(app_mock, song, mocker):
     fm = FM(app_mock)
     fm.activate(mock_fetch)
     app_mock.playlist.mode = PlaylistMode.normal
-    assert fm._activated is False  # noqa
+    assert not fm.is_active
 
 
 @pytest.mark.asyncio
@@ -38,7 +38,7 @@ async def test_fetch_song_cancelled(app_mock, song, mocker):
     task_spec = app_mock.task_mgr.get_or_create(fm._fetch_songs_task_name)
     task_spec._task.cancel()
     await asyncio.sleep(0.1)  # schedule cancel callback
-    assert fm._is_fetching_songs is False
+    assert fm._fetch_task is None
 
 
 @pytest.mark.asyncio
@@ -49,9 +49,9 @@ async def test_fetch_song_failed(app_mock, song, mocker):
     app_mock.task_mgr = TaskManager(app_mock)
     fm = FM(app_mock)
     fm.activate(mock_fetch)
-    assert fm._is_fetching_songs is True
+    assert fm._fetch_task is not None
     await asyncio.sleep(0.1)  # schedule mock_fetch callback
-    assert fm._is_fetching_songs is False
+    assert fm._fetch_task is None
     assert not mock_fm_add.called
 
 

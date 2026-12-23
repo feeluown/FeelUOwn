@@ -443,6 +443,20 @@ ai-radio-preview-loading = Fetching AI Radio songs...
 ai-radio-preview-failed = AI failed to recommend a song...
 fm-candidate-badge = Candidate
 
+# feeluown.gui.components.radio_program
+radio-program-title = Radio program
+radio-program-remaining = { $count ->
+    [one] One track left
+   *[other] { $count } tracks left
+    }
+radio-program-minutes = About { $minutes } min
+radio-program-finite = Stops at the end
+radio-program-last = Last track · Stops at the end
+radio-program-ended = Radio ended
+radio-program-next = Up next · { $title } by { $artist }
+radio-program-stop = End radio
+radio-program-restore = Restore queue
+
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------
 ## released: [string]

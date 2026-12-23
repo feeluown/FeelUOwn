@@ -444,6 +444,17 @@ ai-radio-preview-loading = 正在获取电台歌曲...
 ai-radio-preview-failed = AI 推荐歌曲失败...
 fm-candidate-badge = 候选
 
+# feeluown.gui.components.radio_program
+radio-program-title = 电台节目
+radio-program-remaining = 还剩 { $count } 首
+radio-program-minutes = 约 { $minutes } 分钟
+radio-program-finite = 播完停止
+radio-program-last = 最后一首 · 播完停止
+radio-program-ended = 电台已结束
+radio-program-next = 下一首　{ $title } · { $artist }
+radio-program-stop = 结束电台
+radio-program-restore = 回到原队列
+
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------
 album-released-at = 专辑发行日期：{ $released }

@@ -7,6 +7,7 @@ import logging
 from feeluown.excs import ProviderIOError
 from feeluown.player import PlaylistMode
 from feeluown.player.fm_candidates import FMCandidateManager
+from feeluown.player.radio_program import RadioProgram
 from feeluown.i18n import t
 
 if TYPE_CHECKING:
@@ -36,19 +37,20 @@ class FM:
         """
         self._app = app
 
-        self._activated = False
-        self._is_fetching_songs = False
+        self._fetch_task = None
         self._fetch_songs_task_name = "fm-fetch-songs"
         self._fetch_songs_func = None  # fn(number_to_fetch)
         self._minimum_per_fetch = 3
         self.candidates = FMCandidateManager(app)
+        self.program = RadioProgram(app)
 
         self._app.playlist.mode_changed.connect(self._on_playlist_mode_changed)
 
     def activate(self, fetch_songs_func, reset=True):
         """change playlist mode to fm
 
-        :param fetch_songs_func: `func(minimum, *args, **kwargs): -> list`
+        :param fetch_songs_func: None for a finite program, otherwise
+            `func(minimum, *args, **kwargs): -> list`
             or `async func(minimum, *args, **kwargs): -> list`
             please ensure that fetch_songs_func can receive keyword arguments,
             we may send some keyword args(such as timeout) in the future.
@@ -59,6 +61,8 @@ class FM:
         .. versionadded:: 3.7.11
            The *reset* parameter.
         """
+        if self.program.is_active:
+            self.program.discard()
         if self.is_active:
             logger.warning("fm already actiavted")
             return
@@ -85,10 +89,12 @@ class FM:
         return self._app.playlist.mode is PlaylistMode.fm
 
     def _on_playlist_eof_reached(self):
-        if self._is_fetching_songs:
+        if self._fetch_songs_func is None:
+            self.program.on_eof()
+            return
+        if self._fetch_task is not None:
             return
 
-        self._is_fetching_songs = True
         task_spec = self._app.task_mgr.get_or_create(self._fetch_songs_task_name)
         if inspect.iscoroutinefunction(self._fetch_songs_func):
             task = task_spec.bind_coro(self._fetch_songs_func(self._minimum_per_fetch))
@@ -96,6 +102,7 @@ class FM:
             task = task_spec.bind_blocking_io(
                 self._fetch_songs_func, self._minimum_per_fetch
             )
+        self._fetch_task = task
         task.add_done_callback(self._on_songs_fetched)
 
     def _on_playlist_mode_changed(self, mode):
@@ -107,6 +114,9 @@ class FM:
         """when playlist fm mode exited,"""
         self._app.playlist.eof_reached.disconnect(self._on_playlist_eof_reached)
         self._fetch_songs_func = None
+        if self._fetch_task is not None:
+            self._fetch_task.cancel()
+            self._fetch_task = None
         logger.info("fm mode deactivated")
 
     def _feed_playlist(self, songs):
@@ -115,10 +125,13 @@ class FM:
         self._app.playlist.next()
 
     def _on_songs_fetched(self, future):
+        # A completed executor job can still deliver its callback after a switch.
+        if future is not self._fetch_task:
+            return
         try:
             songs = future.result()
         except asyncio.CancelledError:
-            logger.exception("fm-fetch-songs task is cancelled")
+            return
         except ProviderIOError:
             logger.exception("fm-fetch-songs io error")
         else:
@@ -129,4 +142,6 @@ class FM:
             else:
                 self._feed_playlist(songs)
         finally:
-            self._is_fetching_songs = False
+            # Feeding the queue can synchronously trigger another EOF.
+            if future is self._fetch_task:
+                self._fetch_task = None

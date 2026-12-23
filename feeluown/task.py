@@ -33,7 +33,8 @@ class PreemptiveTaskSpec:
         self._task = None
         self._use_default_cb = True
 
-    def _before_bind(self):
+    def cancel(self):
+        """Cancel the current task without scheduling a replacement."""
         if self._task is None:
             return
         if not self._task.done():
@@ -51,7 +52,7 @@ class PreemptiveTaskSpec:
 
         :return: :class:`asyncio.Task`
         """
-        self._before_bind()
+        self.cancel()
         if is_in_loop_thread():
             self._task = aio.create_task(coro)
         else:
@@ -67,7 +68,7 @@ class PreemptiveTaskSpec:
 
         :return: :class:`asyncio.Task`
         """
-        self._before_bind()
+        self.cancel()
         self._task = self._mgr.loop.run_in_executor(None, func, *args)
         if self._use_default_cb:
             self._task.add_done_callback(self._cb)

@@ -74,6 +74,8 @@ AI_RADIO_PROMPT             ``str``    ``...``        AI Radio 功能的 PROMPT
 =============================    =========  ============    =========
 ENABLE_WEB_SERVER                ``bool``    ``False``      开启 WEB 服务
 WEB_PORT                         ``int``     ``23332``      WEB 服务端口
+ENABLE_MCP_SERVER                ``bool``    ``False``      开启 MCP 服务
+MCP_PORT                         ``int``     ``23335``      MCP 服务端口
 ENABLE_NEW_HOMEPAGE              ``bool``    ``False``      开启新版主页
 ENABLE_MV_AS_STANDBY             ``bool``    ``True``       使用 MV 作为歌曲资源
 PLAYBACK_CROSSFADE               ``bool``    ``False``      开启淡入淡出
@@ -93,6 +95,28 @@ MPV_AUDIO_DEVICE            ``str``    ``auto``       MPV 播放设备
 你可以查看下述函数的源代码来查看完整列表。
 
 .. autofunction:: feeluown.app.config.create_config
+
+
+用外部助手编排电台
+-----------------------
+
+安装 FeelUOwn 的 ``mcpserver`` 可选依赖，并在 ``~/.fuorc`` 中开启服务。
+这条路径无需配置内置 AI 助手。保留默认的本机监听设置即可::
+
+    config.ENABLE_MCP_SERVER = True
+    config.ALLOW_LAN_CONNECT = False
+
+重启 FeelUOwn，使用支持 Streamable HTTP 且能访问本机的 MCP 客户端连接
+``http://127.0.0.1:23335/mcp`` 。只连接信任的客户端，服务也提供播放器控制和曲库访问工具。
+可以将 `电台操作说明 <https://github.com/feeluown/FeelUOwn/blob/master/skills/feeluown-radio/SKILL.md>`_
+交给助手，或在支持 Skill 的客户端中加载该目录。
+
+试着说「这首别切，接着放五首适合坐夜车的歌」。助手先用 ``radio_get_state`` 读取状态，
+再用 ``radio_apply`` 提交节目。关掉对话后，播放器会按顺序播完并停止。
+另一个已连接的对话也能读取本次电台最近的 50 条记录，按实际听过的歌调整后续安排。
+
+从普通队列开台后，可在播放队列上方点击「回到原队列」。还在听原曲时会继续播放它，
+否则从它的下一首接着播。原队列只暂存在内存中，退出应用、清空队列或切换到其他电台会丢弃它。
 
 
 AI 助手配置

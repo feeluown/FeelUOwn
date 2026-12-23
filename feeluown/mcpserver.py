@@ -1,4 +1,6 @@
-from typing import Any
+import asyncio
+from dataclasses import dataclass
+from typing import Any, Literal
 
 try:
     # MCP Python SDK >= 2: FastMCP was renamed to MCPServer.
@@ -12,6 +14,7 @@ except ImportError:
     MCP_V2 = False
 
 from feeluown.app import App, get_app
+from feeluown.excs import ProviderIOError
 from feeluown.library import (
     ModelType,
     reverse,
@@ -331,6 +334,76 @@ def playlist_next() -> None:
 @mcp.tool()
 def playlist_previous() -> None:
     _require_app().playlist.previous()
+
+
+@dataclass
+class RadioTrack:
+    title: str = ""
+    artists_name: str = ""
+    reason: str = ""
+    model: dict[str, Any] | None = None
+
+
+@mcp.tool()
+def radio_get_state() -> dict[str, Any]:
+    """Read the current program, upcoming tracks and recent listening events.
+
+    Read before writing. Only played events count toward listening order.
+    """
+    return _require_app().fm.program.get_state()
+
+
+@mcp.tool()
+async def radio_apply(
+    action: Literal["start", "steer", "stop", "restore"],
+    expected_version: str,
+    tracks: list[RadioTrack] | None = None,
+    title: str | None = None,
+    intent: str | None = None,
+) -> dict[str, Any]:
+    """Apply a finite program using the state_version from radio_get_state.
+
+    start keeps the current song and saves the ordinary queue. steer replaces
+    only upcoming tracks of an active program. For either, supply 1-20 ordered
+    tracks with title and artists_name or a song model from provider_search,
+    plus optional reason. Results are in input order. Matching does not check
+    media availability. stop ends playback. restore returns to the saved queue.
+    On CONFLICT read the state again before deciding what to do.
+    """
+    app = _require_app()
+    program = app.fm.program
+    if action in ("stop", "restore"):
+        return program.apply(action, expected_version)
+    error = program.check(action, expected_version)
+    if error:
+        return {"ok": False, "code": error}
+    if not tracks or len(tracks) > 20:
+        return {"ok": False, "code": "INVALID_TRACKS"}
+
+    limit = asyncio.Semaphore(3)
+
+    async def resolve_track(track):
+        if track.model is not None:
+            try:
+                song = _model_from_json_payload(track.model.copy())
+            except (DeserializerError, KeyError, TypeError, ValueError):
+                return None
+            if isinstance(song, BriefSongModel) and app.library.get(song.source):
+                return song
+            return None
+        if not track.title.strip() or not track.artists_name.strip():
+            return None
+        async with limit:
+            try:
+                return await app.library.a_match_song_by_name(
+                    track.title.strip(), track.artists_name.strip()
+                )
+            except (ProviderIOError, asyncio.TimeoutError):
+                return None
+
+    songs = await asyncio.gather(*(resolve_track(track) for track in tracks))
+    resolved = [(song, track.reason) for song, track in zip(songs, tracks)]
+    return program.apply(action, expected_version, resolved, title, intent)
 
 
 @mcp.tool()

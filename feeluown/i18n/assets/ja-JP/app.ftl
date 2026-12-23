@@ -444,6 +444,17 @@ ai-radio-preview-loading = AI ラジオの曲を取得中...
 ai-radio-preview-failed = AI の曲推薦に失敗しました...
 fm-candidate-badge = 候補
 
+# feeluown.gui.components.radio_program
+radio-program-title = ラジオ番組
+radio-program-remaining = 残り { $count } 曲
+radio-program-minutes = 約 { $minutes } 分
+radio-program-finite = 再生後に停止
+radio-program-last = 最後の曲 · 再生後に停止
+radio-program-ended = ラジオが終了しました
+radio-program-next = 次の曲　{ $title } · { $artist }
+radio-program-stop = ラジオを終了
+radio-program-restore = 元のキューに戻る
+
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------
 album-released-at = アルバム発売日：{ $released }
