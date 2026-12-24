@@ -9,9 +9,11 @@ logger = logging.getLogger(__name__)
 
 class MyMusicModel(TextlistModel):
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return super().data(index, role)
         row = index.row()
         item = self._items[row]
-        if role == Qt.ItemDataRole.DisplayRole:
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
             return item.text
         return super().data(index, role)
 

@@ -6,6 +6,7 @@ from PyQt6.QtWidgets import QAbstractItemView, QMenu
 
 from feeluown.i18n import t
 from feeluown.collection import CollectionType, Collection
+from feeluown.gui.widgets.sidebar_icons import CUSTOM_COLLECTION_ICONS
 from feeluown.gui.widgets.textlist import TextlistModel, TextlistView
 
 if TYPE_CHECKING:
@@ -87,10 +88,10 @@ class CollectionListView(TextlistView):
         model = mimedata.model
         index = self.indexAt(e.position().toPoint())
         coll = index.data(Qt.ItemDataRole.UserRole)
-        self._results[index.row] = (index, None)
+        self._results[index.row()] = (index, None)
         self.viewport().update()
         is_success = coll.add(model)
-        self._results[index.row] = (index, is_success)
+        self._results[index.row()] = (index, is_success)
         self.viewport().update()
         self._result_timer.start(2000)
         e.accept()
@@ -108,13 +109,20 @@ class CollectionListModel(TextlistModel):
         return flags
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return super().data(index, role)
         row = index.row()
         item = self._items[row]
+        if role == self.IconRole:
+            if item.type == CollectionType.sys_library:
+                return "library"
+            if item.type == CollectionType.sys_pool:
+                return "later"
+            # Keep a collection's icon stable across reordering and translations.
+            icon_index = item.identifier % len(CUSTOM_COLLECTION_ICONS)
+            return CUSTOM_COLLECTION_ICONS[icon_index]
         if role == Qt.ItemDataRole.DisplayRole:
-            icon = "◎  "
-            if item.type in (CollectionType.sys_library, CollectionType.sys_pool):
-                icon = "◉  "
-            return icon + item.name
+            return item.name
         if role == Qt.ItemDataRole.ToolTipRole:
             return item.fpath
         return super().data(index, role)

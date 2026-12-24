@@ -82,6 +82,7 @@ class Ui:
         self.right_panel.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
+        self._splitter.setStretchFactor(1, 1)
 
         self._layout.addWidget(self._splitter)
         self._layout.addWidget(self.mpv_widget)

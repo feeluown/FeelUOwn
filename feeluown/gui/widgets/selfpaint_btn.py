@@ -235,6 +235,31 @@ class SettingsButton(SelfPaintAbstractSquareButton):
         painter.drawPoint(QPoint(x, int(self.width() * 0.7)))
 
 
+class FoldButton(SelfPaintAbstractSquareButton):
+    def __init__(self, *, folded=False, parent=None):
+        super().__init__(length=20, parent=parent)
+        self.setCheckable(True)
+        # Checked means collapsed. A down chevron indicates more content.
+        self.setChecked(folded)
+        self.on_toggled(folded)
+        self.toggled.connect(self.on_toggled)
+
+    def on_toggled(self, checked):
+        self.setToolTip(t("fold-expand") if checked else t("fold-collapse"))
+        self.setAccessibleName(self.toolTip())
+
+    @_skip_paint_in_test
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.paint_round_bg_when_hover(painter)
+        painter.translate(self.width() // 2, self.height() // 2)
+        if not self.isChecked():
+            painter.rotate(180)
+        set_pen_1_5(painter)
+        painter.drawPolyline(QPoint(-4, -2), QPoint(0, 2), QPoint(4, -2))
+
+
 class PlusButton(SelfPaintAbstractSquareButton):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
