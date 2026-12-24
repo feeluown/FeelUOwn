@@ -17,11 +17,12 @@ logger = logging.getLogger(__name__)
 
 
 class Tray(QSystemTrayIcon):
-    def __init__(self, app):
+    def __init__(self, app, parent=None):
         """
         type app: feeluown.app.App
         """
-        super().__init__()
+        # Stop receiving application-wide activation events with the owning window.
+        super().__init__(parent)
         self._app = app
         self._lyric_window = app.ui.lyric_window
         self._app_old_state = None  #: app window state before minimized

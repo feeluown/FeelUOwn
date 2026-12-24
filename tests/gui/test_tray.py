@@ -18,7 +18,7 @@ def lyric_window(qtbot, app_mock):
 
 def test_tray_toggles_desktop_lyrics(app_mock, lyric_window, monkeypatch):
     monkeypatch.setattr(tray_module, "IS_MACOS", False)
-    tray = tray_module.Tray(app_mock)
+    tray = tray_module.Tray(app_mock, parent=lyric_window)
     action = next(
         action for action in tray.contextMenu().actions()
         if action.text() == t("tray-desktop-lyrics")
@@ -45,7 +45,7 @@ def test_macos_tray_distinguishes_lyric_activation_from_dock_reopen(
 ):
     monkeypatch.setattr(tray_module, "IS_MACOS", True)
     lyric_window.show()
-    tray = tray_module.Tray(app_mock)
+    tray = tray_module.Tray(app_mock, parent=lyric_window)
 
     tray.on_app_state_changed(Qt.ApplicationState.ApplicationInactive)
     tray.on_app_state_changed(Qt.ApplicationState.ApplicationActive)
@@ -67,7 +67,7 @@ def test_desktop_radio_is_available_only_during_a_program(
     app_mock.fm.candidates.list_candidates.return_value = [song1]
     card = app_mock.ui.radio_card = DesktopRadioCard(app_mock)
     qtbot.addWidget(card)
-    tray = tray_module.Tray(app_mock)
+    tray = tray_module.Tray(app_mock, parent=lyric_window)
     menu = tray.contextMenu()
     action = next(a for a in menu.actions() if a.text() == t("radio-card-title"))
     assert not action.isVisible()

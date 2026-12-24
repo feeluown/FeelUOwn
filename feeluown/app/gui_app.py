@@ -93,7 +93,7 @@ class GuiApp(App, QWidget):
         self.browser = Browser(self)
         self.ui = Ui(self)
         if self.config.ENABLE_TRAY:
-            self.tray = Tray(self)
+            self.tray = Tray(self, parent=self)
         self.show_msg = self.ui._message_line.show_msg
 
     def initialize(self):
