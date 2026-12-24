@@ -59,7 +59,7 @@ class CuratedRadio:
 
     def update(
         self,
-        tracks: Iterable[tuple[BriefSongModel, str]],
+        songs_with_reasons: Iterable[tuple[BriefSongModel, str]],
         *,
         title: str | None = None,
         intent: str | None = None,
@@ -70,7 +70,7 @@ class CuratedRadio:
         if intent is not None:
             self.intent = intent
         songs = []
-        for song, reason in tracks:
+        for song, reason in songs_with_reasons:
             self._reasons[song_key(song)] = reason
             songs.append(song)
         return songs

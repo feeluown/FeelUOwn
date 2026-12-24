@@ -65,7 +65,7 @@ class PlaylistMode(IntEnum):
     """The historical name ``fm`` covers all radio playback in FeelUOwn.
 
     In FM mode the playlist plays sequentially and emits ``eof_reached``
-    at the end. FM decides whether to fetch more tracks or end the session.
+    at the end. FM decides whether to fetch more songs or end the program.
     The playlist remains the only playback queue in either mode.
     """
 
@@ -445,7 +445,7 @@ class Playlist:
             return None
 
     def list_fm_prefix(self):
-        """Return the songs kept when replacing the upcoming FM tracks.
+        """Return the songs that stay in the queue when replacing FM candidates.
 
         Entering FM leaves shuffle mode. Use the original order even when
         checking candidates before switching modes.

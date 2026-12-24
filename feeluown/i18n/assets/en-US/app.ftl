@@ -446,12 +446,12 @@ fm-candidate-badge = Candidate
 # feeluown.gui.components.curated_radio
 radio-program-title = Radio program
 radio-program-remaining = { $count ->
-    [one] One track left
-   *[other] { $count } tracks left
+    [one] One song left
+   *[other] { $count } songs left
     }
 radio-program-minutes = About { $minutes } min
 radio-program-finite = Stops at the end
-radio-program-last = Last track · Stops at the end
+radio-program-last = Last song · Stops at the end
 radio-program-ended = Radio ended
 radio-program-next = Up next · { $title } by { $artist }
 radio-program-stop = End radio

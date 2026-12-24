@@ -397,7 +397,7 @@ async def test_provider_and_queue_lists_are_discoverable_as_tools_and_resources(
     tools = {tool.name for tool in await mcpserver.mcp.list_tools()}
     resources = {str(item.uri) for item in await mcpserver.mcp.list_resources()}
 
-    assert {"library_list_providers", "playlist_list_tracks"} <= tools
+    assert {"library_list_providers", "playlist_list_songs"} <= tools
     assert {"fuo://library/providers", "fuo://player/playlist"} <= resources
 
 

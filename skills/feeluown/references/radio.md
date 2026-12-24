@@ -8,7 +8,7 @@ program accepts `steer` or `stop`.
 ## Read the program
 
 Call `radio_get_state()` for the current song, program status, intent, upcoming
-tracks, recent events and `state_version`. A new conversation can continue an
+songs, recent events and `state_version`. A new conversation can continue an
 active program this way. For a question about listening history, just read
 the state. For a change, pass that exact version as `expected_version`.
 
@@ -24,10 +24,10 @@ the state. For a change, pass that exact version as `expected_version`.
 
 ## Submit one ordered program
 
-Choose 1–20 tracks. Give each a title and `artists_name` or the complete song
-JSON from `provider_search` in `model`. Never invent provider identifiers.
-Keep version qualifiers such as Live and give a short musical reason for each
-transition. Match the user's language.
+Send an ordered list of 1–20 songs in `songs`. For each song, provide `title`
+and `artists_name` or put the complete song JSON from `provider_search` in
+`model`. Never invent provider identifiers. Keep version qualifiers such as
+Live and give a short musical reason for each transition in the user's language.
 
 Use `start` to switch to radio. The current song continues and the program
 replaces the upcoming queue. FeelUOwn does not save the previous queue.
@@ -40,7 +40,7 @@ and call `radio_apply`.
   "expected_version": "<state_version>",
   "title": "末班车前",
   "intent": "从热闹的街道慢慢过渡到安静的夜车",
-  "tracks": [
+  "songs": [
     {"title": "梦中人", "artists_name": "王菲", "reason": "先接住街上的鼓点。"},
     {"title": "暧昧", "artists_name": "王菲", "reason": "放慢节奏，让人声靠近。"}
   ]
@@ -48,17 +48,17 @@ and call `radio_apply`.
 ```
 
 - Use `steer` only for an active program. Send the entire desired upcoming
-  sequence, including tracks to keep. To append a track, keep the existing
-  `upcoming` entries in order and add the new track at the end. Preserve exact
+  sequence, including songs to keep. To append a song, keep the existing
+  `upcoming` entries in order and add the new song at the end. Preserve exact
   recordings by matching their `source` and `identifier` to complete models
-  from `playlist_list_tracks()`. Keep each track's reason. Omit `title` or
+  from `playlist_list_songs()`. Keep each song's reason. Omit `title` or
   `intent` to keep its current value.
-- Use `stop` with the version and no tracks to end playback and discard the
-  remaining program tracks. Listening history remains readable after the end.
+- Use `stop` with the version and omit `songs` to end playback and discard
+  the remaining songs. Listening history remains readable after the end.
   Use `player_pause()` for a temporary pause.
 - On `CONFLICT`, read again and reconsider the user's latest action. Never
   replay a stale write automatically. On `SESSION_INACTIVE`, leave the new
   queue alone. Avoid using playlist tools to bypass these checks.
 - Report the ordered `matched`, `unmatched` and `duplicate` results briefly.
   `NO_MATCHES` leaves playback unchanged. Matching does not guarantee access
-  to the media. The program stops after its last track.
+  to the media. The program stops after its last song.

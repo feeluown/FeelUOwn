@@ -110,7 +110,7 @@ class FM:
             self._app.player.resume()
         logger.info("FM mode activated")
 
-    def start_curated(self, tracks, *, title=None, intent=None):
+    def start_curated(self, songs_with_reasons, *, title=None, intent=None):
         """Start a finite program from resolved (song, reason) pairs.
 
         Replace any active station and its upcoming songs. Keep the current
@@ -122,25 +122,27 @@ class FM:
                 self.deactivate()
             self._playlist.mode = PlaylistMode.fm
             self._curated_radio = CuratedRadio(self._playlist, self._app.player)
-            self._set_curated_tracks(tracks, title, intent)
+            self._set_curated_songs(songs_with_reasons, title, intent)
 
-    def steer_curated(self, tracks, *, title=None, intent=None):
+    def steer_curated(self, songs_with_reasons, *, title=None, intent=None):
         """Replace upcoming songs and keep the current program's listening history."""
         with self._playlist.queue_transaction():
             if not self._has_active_curated_radio:
                 raise RuntimeError("No active curated radio")
-            self._set_curated_tracks(tracks, title, intent)
+            self._set_curated_songs(songs_with_reasons, title, intent)
 
-    def _set_curated_tracks(self, tracks, title, intent):
+    def _set_curated_songs(self, songs_with_reasons, title, intent):
         assert self._curated_radio is not None
-        songs = self._curated_radio.update(tracks, title=title, intent=intent)
+        songs = self._curated_radio.update(
+            songs_with_reasons, title=title, intent=intent
+        )
         self.candidates.replace(songs)
         if self._playlist.current_song is None:
             self._playlist.next()
             self._app.player.resume()
 
     def stop_curated(self):
-        """Stop playback, drop the remaining tracks and retain the program history.
+        """Stop playback, drop the remaining songs and retain the program history.
 
         Both an explicit stop and natural completion take this path.
         Continuous stations are unaffected.

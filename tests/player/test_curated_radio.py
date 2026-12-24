@@ -174,7 +174,7 @@ async def test_play_candidate_then_external_song(
 
 
 @pytest.mark.asyncio
-async def test_failed_track_cannot_restart_stopped_program(app, song2, song3):
+async def test_failed_song_cannot_restart_stopped_program(app, song2, song3):
     pl = app.playlist
     radio = start(app, song3, song2)
     pl.set_current_song_with_media(song3, None)
@@ -186,7 +186,7 @@ async def test_failed_track_cannot_restart_stopped_program(app, song2, song3):
     assert pl.current_song is None
 
 
-def test_switch_to_continuous_fm_drops_only_unplayed_tracks(
+def test_switch_to_continuous_fm_drops_only_unplayed_songs(
     app, song, song1, song3, mocker
 ):
     radio = start(app, song3)

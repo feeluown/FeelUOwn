@@ -5,7 +5,7 @@ import pytest
 from feeluown import mcpserver
 from feeluown.excs import ProviderIOError
 from feeluown.library import BriefSongModel, SimpleSearchResult
-from feeluown.mcpserver import RadioTrack, radio_apply, radio_get_state
+from feeluown.mcpserver import RadioSong, radio_apply, radio_get_state
 from feeluown.player import FM, PlaybackMode, Playlist
 from feeluown.serializers import serialize
 from feeluown.utils.dispatch import Signal
@@ -32,13 +32,13 @@ async def test_mixed_program_without_internal_ai(app, song, song2, provider, moc
     mocker.patch.object(
         provider, "search", return_value=SimpleSearchResult(q="", songs=[match])
     )
-    suggestion = RadioTrack("night train", "Moon", reason="Gentle piano")
-    exact = RadioTrack(model=serialize("python", song2))
+    suggestion = RadioSong("night train", "Moon", reason="Gentle piano")
+    exact = RadioSong(model=serialize("python", song2))
     idle = radio_get_state()
     assert idle["status"] == "idle"
     result = await radio_apply(
         "start", idle["state_version"],
-        [suggestion, RadioTrack("Night Train (Live)", "Moon"), exact, exact],
+        songs=[suggestion, RadioSong("Night Train (Live)", "Moon"), exact, exact],
         title="Midnight",
     )
     assert result["results"] == ["matched", "unmatched", "matched", "duplicate"]
@@ -55,17 +55,17 @@ async def test_mixed_program_without_internal_ai(app, song, song2, provider, moc
 
 
 @pytest.mark.asyncio
-async def test_invalid_and_missing_tracks_do_not_replace_queue(app, song, mocker):
+async def test_invalid_and_missing_songs_do_not_replace_queue(app, song, mocker):
     search = mocker.patch.object(
         app.library, "a_match_song_by_metadata", side_effect=ProviderIOError()
     )
     version = radio_get_state()["state_version"]
-    tracks = [RadioTrack("Missing", "Artist"), RadioTrack(model={})]
-    assert (await radio_apply("steer", version, tracks))["code"] == "SESSION_INACTIVE"
-    assert (await radio_apply("start", version, []))["code"] == "INVALID_TRACKS"
-    assert (await radio_apply("start", version, tracks * 11))["code"] == "INVALID_TRACKS"
+    songs = [RadioSong("Missing", "Artist"), RadioSong(model={})]
+    assert (await radio_apply("steer", version, songs))["code"] == "SESSION_INACTIVE"
+    assert (await radio_apply("start", version, []))["code"] == "INVALID_SONGS"
+    assert (await radio_apply("start", version, songs * 11))["code"] == "INVALID_SONGS"
     search.assert_not_called()
-    result = await radio_apply("start", version, tracks)
+    result = await radio_apply("start", version, songs)
     assert result["code"] == "NO_MATCHES"
     assert result["results"] == ["unmatched", "unmatched"]
     assert radio_get_state()["state_version"] == version
@@ -86,14 +86,14 @@ async def test_concurrent_steer_checks_version_at_commit(
 
     mocker.patch.object(app.library, "a_match_song_by_metadata", slow)
     await radio_apply("start", radio_get_state()["state_version"],
-                      [RadioTrack(model=serialize("python", song1))])
+                      [RadioSong(model=serialize("python", song1))])
     version = radio_get_state()["state_version"]
     delayed = asyncio.create_task(
-        radio_apply("steer", version, [RadioTrack("Slow", "Artist")])
+        radio_apply("steer", version, [RadioSong("Slow", "Artist")])
     )
     await asyncio.wait_for(entered.wait(), 1)
     result = await radio_apply(
-        "steer", version, [RadioTrack(model=serialize("python", song2))]
+        "steer", version, [RadioSong(model=serialize("python", song2))]
     )
     assert result["ok"]
     release.set()
@@ -114,11 +114,11 @@ async def test_search_concurrency_and_order(app, mocker):
         return BriefSongModel(source="fake", identifier=title, title=title)
 
     mocker.patch.object(app.library, "a_match_song_by_metadata", search)
-    tracks = [RadioTrack(f"Song {i}", "Artist") for i in range(10)]
-    await radio_apply("start", radio_get_state()["state_version"], tracks)
+    songs = [RadioSong(f"Song {i}", "Artist") for i in range(10)]
+    await radio_apply("start", radio_get_state()["state_version"], songs)
     assert 1 < peak <= 3
     assert [s.title for s in app.fm.candidates.list_candidates()] == [
-        t.title for t in tracks
+        song.title for song in songs
     ]
 
 
@@ -187,8 +187,8 @@ async def test_duplicate_check_uses_the_queue_order_after_leaving_shuffle(
     pl._current_song = song1
     assert pl.list() == [song2, song1, song]
 
-    tracks = [RadioTrack(model=serialize("python", s)) for s in (song, song1, song2)]
-    result = await radio_apply("start", radio_get_state()["state_version"], tracks)
+    songs = [RadioSong(model=serialize("python", s)) for s in (song, song1, song2)]
+    result = await radio_apply("start", radio_get_state()["state_version"], songs)
     assert result["results"] == ["duplicate", "duplicate", "matched"]
     assert pl.list() == [song, song1, song2]
 
@@ -197,7 +197,7 @@ async def test_duplicate_check_uses_the_queue_order_after_leaving_shuffle(
 async def test_stale_version_and_no_matches_preserve_program(app, song, song1):
     version = radio_get_state()["state_version"]
     result = await radio_apply(
-        "start", version, [RadioTrack(model=serialize("python", song1))]
+        "start", version, [RadioSong(model=serialize("python", song1))]
     )
     assert result["ok"]
     state = radio_get_state()
@@ -206,7 +206,7 @@ async def test_stale_version_and_no_matches_preserve_program(app, song, song1):
         assert (await radio_apply(action, version))["code"] == "CONFLICT"
     result = await radio_apply(
         "steer", state["state_version"],
-        [RadioTrack(model={}), RadioTrack(model=serialize("python", song))],
+        [RadioSong(model={}), RadioSong(model=serialize("python", song))],
     )
     assert result == {
         "ok": False, "code": "NO_MATCHES", "results": ["unmatched", "duplicate"]

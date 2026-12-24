@@ -250,23 +250,23 @@ def _build_brief_video(provider_id: str, video_id: str) -> BriefVideoModel:
 @mcp.tool()
 def player_nowplaying_metadata() -> dict[str, Any] | None:
     """
-    Get the metadata of the currently playing track.
+    Get the metadata of the current song.
     """
     return _player_nowplaying_metadata()
 
 
 # Expose both lists to clients that only support tools, keeping the resource URIs.
-@mcp.tool(name="playlist_list_tracks")
+@mcp.tool(name="playlist_list_songs")
 @mcp.resource("fuo://player/playlist")
 def playlist_list() -> list[dict[str, Any]]:
-    """List the full playback queue in order, including each track's URI and model."""
+    """List the full playback queue in order, including each song's URI and model."""
     return _playlist_list()
 
 
 @mcp.resource("fuo://player/nowplaying")
 def nowplaying() -> dict[str, Any] | None:
     """
-    Get the current playing track info.
+    Get the URI and metadata of the current song.
     """
     metadata = _player_nowplaying_metadata()
     if metadata is None:
@@ -301,7 +301,7 @@ def player_toggle() -> None:
 
 @mcp.tool()
 def player_play() -> None:
-    """Resume a paused track. To start a specific track, use playlist_play_model_json."""
+    """Resume a paused song. To start a specific song, use playlist_play_model_json."""
     _require_app().player.resume()
 
 
@@ -313,13 +313,13 @@ def player_pause() -> None:
 
 @mcp.tool()
 def player_seek(position: float) -> None:
-    """Seek to an absolute time in seconds. Wait for the track to load first."""
+    """Seek to an absolute time in seconds. Wait for the song to load first."""
     _require_app().player.position = position
 
 
 @mcp.tool()
 def player_status() -> dict[str, Any]:
-    """Read playback state, current track, position and duration (seconds).
+    """Read playback state, current song, position and duration (seconds).
 
     fm_active covers all radio stations. Use radio_get_state for curated programs.
     """
@@ -339,18 +339,20 @@ def player_status() -> dict[str, Any]:
 
 @mcp.tool()
 def playlist_next() -> None:
-    """Skip to the next track in the playback queue."""
+    """Skip to the next song in the playback queue."""
     _require_app().playlist.next()
 
 
 @mcp.tool()
 def playlist_previous() -> None:
-    """Go to the previous track in the playback queue."""
+    """Go to the previous song in the playback queue."""
     _require_app().playlist.previous()
 
 
 @dataclass
-class RadioTrack:
+class RadioSong:
+    """A song requested through radio_apply, identified by metadata or a model."""
+
     title: str = ""
     artists_name: str = ""
     reason: str = ""
@@ -377,7 +379,7 @@ def _radio_event(event):
 
 @mcp.tool()
 def radio_get_state() -> dict[str, Any]:
-    """Read the current program, upcoming tracks and recent listening events.
+    """Read the current program, upcoming songs and recent listening events.
 
     Status describes the curated program. A provider's own radio can still
     be playing when status is idle. Only an active program accepts steer or stop.
@@ -424,17 +426,17 @@ def _check_radio_request(fm, action, expected_version):
     return None
 
 
-def _radio_matches(playlist, tracks, songs):
+def _radio_matches(playlist, requested_songs, resolved_songs):
     seen = {song_key(song) for song in playlist.list_fm_prefix()}
     accepted, results = [], []
-    for track, song in zip(tracks, songs):
+    for requested, song in zip(requested_songs, resolved_songs):
         if song is None:
             results.append("unmatched")
         elif song_key(song) in seen:
             results.append("duplicate")
         else:
             seen.add(song_key(song))
-            accepted.append((song, track.reason))
+            accepted.append((song, requested.reason))
             results.append("matched")
     return accepted, results
 
@@ -443,7 +445,7 @@ def _radio_matches(playlist, tracks, songs):
 async def radio_apply(
     action: Literal["start", "steer", "stop"],
     expected_version: str,
-    tracks: list[RadioTrack] | None = None,
+    songs: list[RadioSong] | None = None,
     title: str | None = None,
     intent: str | None = None,
 ) -> dict[str, Any]:
@@ -451,9 +453,9 @@ async def radio_apply(
 
     start switches to radio, keeping the current song and replacing the upcoming
     queue. steer revises an active program. For either, supply 1-20 ordered
-    tracks with title and artists_name or a song model from provider_search,
+    songs with title and artists_name or a song model from provider_search,
     plus optional reason. Results are in input order. Matching does not check
-    media availability. stop ends playback and drops unplayed program tracks.
+    media availability. stop ends playback and discards the remaining songs.
     On CONFLICT read the state again before deciding what to do.
     """
     app = _require_app()
@@ -465,37 +467,37 @@ async def radio_apply(
         if action == "stop":
             fm.stop_curated()
             return {"ok": True, "state_version": fm.state_version}
-    if not tracks or len(tracks) > 20:
-        return {"ok": False, "code": "INVALID_TRACKS"}
+    if not songs or len(songs) > 20:
+        return {"ok": False, "code": "INVALID_SONGS"}
 
     limit = asyncio.Semaphore(3)
 
-    async def resolve_track(track):
-        if track.model is not None:
+    async def resolve_song(requested: RadioSong):
+        if requested.model is not None:
             try:
-                song = _model_from_json_payload(track.model.copy())
+                song = _model_from_json_payload(requested.model.copy())
             except (DeserializerError, KeyError, TypeError, ValueError):
                 return None
             if isinstance(song, BriefSongModel) and app.library.get(song.source):
                 return song
             return None
-        if not track.title.strip() or not track.artists_name.strip():
+        if not requested.title.strip() or not requested.artists_name.strip():
             return None
         async with limit:
             try:
                 return await app.library.a_match_song_by_metadata(
-                    track.title.strip(), track.artists_name.strip()
+                    requested.title.strip(), requested.artists_name.strip()
                 )
             except (ProviderIOError, asyncio.TimeoutError):
                 return None
 
-    songs = await asyncio.gather(*(resolve_track(track) for track in tracks))
+    resolved_songs = await asyncio.gather(*(resolve_song(song) for song in songs))
     # Matching can outlive a song or a station. Recheck and commit together.
     with app.playlist.queue_transaction():
         error = _check_radio_request(fm, action, expected_version)
         if error:
             return {"ok": False, "code": error}
-        accepted, results = _radio_matches(app.playlist, tracks, songs)
+        accepted, results = _radio_matches(app.playlist, songs, resolved_songs)
         if not accepted:
             return {"ok": False, "code": "NO_MATCHES", "results": results}
         apply = fm.start_curated if action == "start" else fm.steer_curated
@@ -511,10 +513,10 @@ def playlist_clear() -> None:
 
 @mcp.tool()
 def playlist_add_model_json(model: dict[str, Any]) -> bool:
-    """Append a track to the end of the queue without starting playback.
+    """Append a song or video to the end of the queue without starting playback.
 
-    Pass a complete song or video model from provider_search. This exits radio
-    mode. To revise an active curated program, use radio_apply with steer.
+    Pass the complete model from provider_search. Appending exits radio mode.
+    To revise an active curated program, use radio_apply with steer.
     """
     app = _require_app()
     try:
@@ -529,8 +531,8 @@ def playlist_add_model_json(model: dict[str, Any]) -> bool:
 def playlist_play_model_json(model: dict[str, Any]) -> bool:
     """Request immediate playback of a song or video.
 
-    Pass the complete model from provider_search or playlist_list_tracks.
-    Playing a track outside the queue exits radio mode. True means the request
+    Pass the complete model from provider_search or playlist_list_songs.
+    Playing a song outside the queue exits radio mode. True means the request
     was accepted. Loading is asynchronous, so check player_status for progress.
     """
     app = _require_app()
