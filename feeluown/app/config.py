@@ -186,6 +186,10 @@ def create_config() -> Config:
         default=500,
         desc=t("playback-crossfade-desc"),
     )
+
+    # The internal AI client is deprecated. This temporary switch keeps its
+    # features off by default but lets existing users opt back in. The next
+    # major release will remove the client, its features and the switch.
     config.deffield(
         "ENABLE_INTERNAL_AI_CLIENT",
         type_=bool,

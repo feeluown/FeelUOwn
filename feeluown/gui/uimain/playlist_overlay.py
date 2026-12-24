@@ -115,6 +115,8 @@ class PlaylistOverlay(QWidget):
         self._btn_layout.addWidget(self._playback_mode_switch)
         self._btn_layout.addWidget(self._goto_current_song_btn)
         self._btn_layout2.addWidget(self._songs_radio_btn)
+        # Keep the MCP program view independent of the legacy AI radio
+        # controls, which will be removed in the next major release.
         if self._app.config.ENABLE_INTERNAL_AI_CLIENT:
             self._setup_internal_ai_radio()
         self._btn_layout.addStretch(0)

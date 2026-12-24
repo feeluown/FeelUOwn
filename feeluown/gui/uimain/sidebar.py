@@ -87,6 +87,7 @@ class _LeftPanel(QFrame):
         self._layout.setSpacing(0)
         self._layout.setContentsMargins(16, 10, 16, 0)
         self._layout.addWidget(self.home_btn)
+        # Only users who opt back into the legacy client need a setup hint.
         if app.config.ENABLE_INTERNAL_AI_CLIENT:
             self.ai_btn = AIButton(height=30, padding=0.2, parent=self)
             self._layout.addWidget(self.ai_btn)

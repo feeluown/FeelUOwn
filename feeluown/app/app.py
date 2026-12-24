@@ -74,6 +74,7 @@ class App:
         self.ai = None
         self.language_code = rfc1766_langcode()
 
+        # An API key left in an older .fuorc must not reactivate the legacy client.
         if config.ENABLE_INTERNAL_AI_CLIENT:
             self._setup_internal_ai_client()
 
