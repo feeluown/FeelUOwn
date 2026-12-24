@@ -152,8 +152,8 @@ class Playlist:
         self.songs_removed = Signal()  # (index, count)
         self.songs_added = Signal()  # (index, count)
         self.songs_reordered = Signal()  # ()
+        # Every clear() emits this, even if the queue was already empty.
         self.cleared = Signal()
-        self.external_play_requested = Signal()
         # songs_removed(index, count) also fires on model upgrades and clears.
         # Report the actual song separately only for explicit user removals,
         # so radio feedback excludes automatic queue maintenance.
@@ -162,11 +162,11 @@ class Playlist:
         self.song_skipped = Signal()
         self.song_play_failed = Signal()
         # .. versionadded:: 3.9.0
-        #    The *play_model_handling* signal.
-        self.play_model_handling = Signal()
+        # Report the original model once per explicit play request, before
+        # upgrading it. Automatic advances and set_current_song() skip this signal.
+        self.play_model_handling = Signal()  # (model)
         # .. versionadded:: 4.1.7
-        #    The *play_model_handling* signal.
-        self.play_model_stage_changed = Signal()
+        self.play_model_stage_changed = Signal()  # (stage)
 
         self._app.player.media_finished.connect(self._on_media_finished)
         self.song_changed.connect(self._on_song_changed)
@@ -713,8 +713,7 @@ class Playlist:
             self.set_current_song_none()
             return None
 
-        if song not in self._queue:
-            self.external_play_requested.emit()
+        if self.mode is PlaylistMode.fm and song not in self._queue:
             self.mode = PlaylistMode.normal
 
         target_song = song  # The song to be set.
@@ -898,10 +897,7 @@ class Playlist:
         self._app.player.stop()
         if model is None:
             return
-        if model not in self._queue:
-            # Revoke the old program before a potentially slow upgrade.
-            self.external_play_requested.emit()
-        self.play_model_handling.emit()
+        self.play_model_handling.emit(model)
         if ModelType(model.meta.model_type) is ModelType.song:
             fn = self.a_set_current_song
             upgrade_fn = self._app.library.song_upgrade

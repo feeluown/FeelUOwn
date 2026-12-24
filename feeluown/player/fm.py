@@ -50,12 +50,11 @@ class FM:
         pl.mode_changed.connect(self._on_playlist_mode_changed)
         pl.eof_reached.connect(self._on_playlist_eof_reached)
         pl.cleared.connect(self._discard_curated_radio)
-        pl.external_play_requested.connect(self._discard_curated_radio)
         pl.songs_added.connect(self._queue_changed)
         pl.songs_removed.connect(self._queue_changed)
         pl.songs_reordered.connect(self._on_songs_reordered)
         pl.playback_mode_changed.connect(self._queue_changed)
-        pl.play_model_handling.connect(self._queue_changed)
+        pl.play_model_handling.connect(self._on_play_model_handling)
         pl.song_changed.connect(self._on_song_changed)
 
     @property
@@ -204,6 +203,13 @@ class FM:
         with self._playlist.queue_transaction():
             if version == self.state_version:
                 self.stop_curated()
+
+    def _on_play_model_handling(self, model):
+        if self._curated_radio is not None and model not in self._playlist.list():
+            self._discard_curated_radio()
+        # Even a request for a queued song invalidates pending program changes
+        # before the model upgrade can yield control.
+        self._queue_changed()
 
     def _on_song_changed(self, song):
         radio = self._curated_radio

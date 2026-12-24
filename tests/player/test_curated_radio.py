@@ -158,19 +158,44 @@ async def test_play_candidate_then_external_song(
 ):
     app.task_mgr = TaskManager(app)
     pl = app.playlist
+    requests = []
+    pl.play_model_handling.connect(requests.append, weak=False)
     mocker.patch.object(pl, "_prepare_media", return_value=object())
     mocker.patch.object(pl._metadata_mgr, "prepare_for_song")
     app.library.song_upgrade.side_effect = [ekaf_song0, song2]
     radio = start(app, ekaf_brief_song0, song3)
     await pl.a_play_model(ekaf_brief_song0)
+    assert len(requests) == 1 and requests[0] is ekaf_brief_song0
     app.player.media_loaded.emit()
     assert radio.active
     assert [event.kind for event in radio.events] == ["played"]
     assert radio.events[0].reason == f"reason for {ekaf_brief_song0.title}"
     assert pl.list_fm_candidates() == [song3]
     await pl.a_play_model(song2)
+    assert requests == [ekaf_brief_song0, song2]
     assert app.fm.curated_radio is None and not radio.active
     assert pl.list() == [song, song1, ekaf_song0, song2]
+
+
+@pytest.mark.asyncio
+async def test_song_changes_without_play_request(app, song2, song3, ekaf_song0, mocker):
+    app.task_mgr = TaskManager(app)
+    pl = app.playlist
+    handling = mocker.Mock()
+    pl.play_model_handling.connect(handling)
+    mocker.patch.object(pl, "_prepare_media", return_value=object())
+    mocker.patch.object(pl._metadata_mgr, "prepare_for_song")
+    radio = start(app, song2, song3)
+
+    changed = asyncio.Event()
+    pl.song_changed.connect(lambda _: changed.set(), weak=False)
+    app.player.media_finished.emit()
+    await asyncio.wait_for(changed.wait(), timeout=1)
+    assert pl.current_song == song2 and radio.active
+    await pl.set_current_song(ekaf_song0)
+    assert pl.mode is PlaylistMode.normal
+    assert pl.current_song == ekaf_song0 and song3 in pl.list()
+    handling.assert_not_called()
 
 
 @pytest.mark.asyncio
