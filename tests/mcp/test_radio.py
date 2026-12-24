@@ -123,23 +123,25 @@ async def test_search_concurrency_and_order(app, mocker):
 
 
 @pytest.mark.asyncio
-async def test_program_commands_cannot_steer_or_stop_provider_radio(app, mocker):
+async def test_program_commands_cannot_steer_or_stop_provider_radio(app, song1, mocker):
     app.fm.activate(mocker.Mock(), reset=False)
+    assert app.fm.candidates.replace([song1])
     state = radio_get_state()
     assert state["status"] == "idle"
-    assert app.fm.is_active and not app.fm.can_steer
+    assert app.fm.is_active and app.fm.curated_radio is None
     for action in ("steer", "stop"):
         result = await radio_apply(action, state["state_version"])
         assert result["code"] == "SESSION_INACTIVE"
     assert app.fm.is_active
+    assert app.fm.candidates.list_candidates() == [song1]
 
 
 def test_radio_state_keeps_play_numbers_and_reasons_after_stop(app, song1, song2):
-    app.fm.start_session([(song1, "intro"), (song2, "outro")])
+    app.fm.start_curated([(song1, "intro"), (song2, "outro")])
     app.playlist.remove(song2, by_user=True)
     app.playlist.set_current_song_with_media(song1, object())
     app.player.media_loaded.emit()
-    app.fm.stop_session()
+    app.fm.stop_curated()
 
     state = radio_get_state()
     assert state["status"] == "ended" and state["upcoming"] == []
@@ -168,7 +170,7 @@ async def test_duplicate_check_uses_the_queue_order_after_leaving_shuffle(
 
 
 @pytest.mark.asyncio
-async def test_stale_version_and_no_matches_preserve_session(app, song, song1):
+async def test_stale_version_and_no_matches_preserve_program(app, song, song1):
     version = radio_get_state()["state_version"]
     result = await radio_apply(
         "start", version, [RadioTrack(model=serialize("python", song1))]

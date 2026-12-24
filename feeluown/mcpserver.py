@@ -62,7 +62,7 @@ from feeluown.library.provider_protocol import (
     SupportsVideoGet,
     SupportsVideoWebUrl,
 )
-from feeluown.player.radio_session import song_key
+from feeluown.player.curated_radio import song_key
 from feeluown.serializers import DeserializerError, serialize, deserialize
 
 
@@ -367,43 +367,45 @@ def _radio_event(event):
 def radio_get_state() -> dict[str, Any]:
     """Read the current program, upcoming tracks and recent listening events.
 
-    Status describes the curated session. A provider's own radio can still
+    Status describes the curated program. A provider's own radio can still
     be playing when status is idle. Only an active program accepts steer or stop.
     Read before writing. Only played events count toward listening order.
     """
     app = _require_app()
     fm, pl = app.fm, app.playlist
     with pl.queue_transaction():
-        session = fm.session
+        radio = fm.curated_radio
         current = pl.current_song
         index = pl.current_song_index()
         remaining = len(pl) - (0 if index is None else index + 1)
         status = "idle"
         upcoming = []
         events = []
-        if session is not None:
-            status = "active" if session.active else "ended"
+        if radio is not None:
+            status = "active" if radio.active else "ended"
             upcoming = [
-                _radio_song(song, session.reason_for(song))
+                _radio_song(song, radio.reason_for(song))
                 for song in fm.candidates.list_candidates()
             ]
             remaining = len(upcoming)
-            events = [_radio_event(event) for event in session.events]
-        reason = session.reason_for(current) if session and current else ""
+            events = [_radio_event(event) for event in radio.events]
+        reason = radio.reason_for(current) if radio and current else ""
         return {
             "state_version": fm.state_version,
             "status": status,
             "current_song": _radio_song(current, reason) if current else None,
             "queue_remaining": remaining,
-            "title": session.title if session else "",
-            "intent": session.intent if session else "",
+            "title": radio.title if radio else "",
+            "intent": radio.intent if radio else "",
             "upcoming": upcoming,
             "events": events,
         }
 
 
 def _check_radio_request(fm, action, expected_version):
-    if action != "start" and not fm.can_steer:
+    # Queue replacement is available to all stations. MCP controls curated ones only.
+    radio = fm.curated_radio
+    if action != "start" and (radio is None or not radio.active):
         return "SESSION_INACTIVE"
     if expected_version != fm.state_version:
         return "CONFLICT"
@@ -449,7 +451,7 @@ async def radio_apply(
         if error:
             return {"ok": False, "code": error}
         if action == "stop":
-            fm.stop_session()
+            fm.stop_curated()
             return {"ok": True, "state_version": fm.state_version}
     if not tracks or len(tracks) > 20:
         return {"ok": False, "code": "INVALID_TRACKS"}
@@ -484,7 +486,7 @@ async def radio_apply(
         accepted, results = _radio_matches(app.playlist, tracks, songs)
         if not accepted:
             return {"ok": False, "code": "NO_MATCHES", "results": results}
-        apply = fm.start_session if action == "start" else fm.steer_session
+        apply = fm.start_curated if action == "start" else fm.steer_curated
         apply(accepted, title=title, intent=intent)
         return {"ok": True, "results": results, "state_version": fm.state_version}
 

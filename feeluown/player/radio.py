@@ -10,8 +10,10 @@ if TYPE_CHECKING:
 class SimilarSongRadio:
     """Find recommendations by following providers' similar-song links.
 
-    SongRadio and SongsRadio share this source. FM decides when to fetch
-    another batch and adds the results to the playback queue.
+    Each instance keeps the seeds and recommendations for one station.
+    SongRadio and SongsRadio use this implementation to supply batches to
+    FM on demand. Editing the queue can remove seeds. Newly inserted songs
+    do not automatically become seeds.
     """
 
     def __init__(self, app: 'App', songs: List[BriefSongModel]):

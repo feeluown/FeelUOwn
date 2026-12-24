@@ -1,6 +1,7 @@
-"""Selection notes and listening history for one externally curated broadcast."""
+"""A radio program whose songs are supplied up front."""
 
 from collections import deque
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from feeluown.library import BriefSongModel
@@ -19,13 +20,13 @@ class ListeningEvent:
     number: int | None = None
 
 
-class RadioSession:
-    """The selection notes and listening history of one finite program.
+class CuratedRadio:
+    """One finite program, including its selection notes and listening history.
 
-    FM creates a fresh session on start and reuses it when steering. The
-    session observes playback through signals only. It never controls FM,
-    changes playback or keeps a separate queue. After finish(), clients can
-    still read the history without later songs being added to it.
+    FM creates a new instance on start and reuses it when steering. Each
+    selection goes to the playlist in full. There is no queue here to refill
+    at EOF. Once finish() detaches the playback listeners, clients can still
+    read the program without later playback changing its history.
     """
 
     def __init__(self, playlist, player):
@@ -56,12 +57,23 @@ class RadioSession:
         self._listeners.clear()
         self._loading = None
 
-    def update(self, tracks, title=None, intent=None):
+    def update(
+        self,
+        tracks: Iterable[tuple[BriefSongModel, str]],
+        *,
+        title: str | None = None,
+        intent: str | None = None,
+    ) -> list[BriefSongModel]:
+        """Keep the selection notes and return the songs for the playback queue."""
         if title is not None:
             self.title = title
         if intent is not None:
             self.intent = intent
-        self._reasons.update((song_key(song), reason) for song, reason in tracks)
+        songs = []
+        for song, reason in tracks:
+            self._reasons[song_key(song)] = reason
+            songs.append(song)
+        return songs
 
     def reason_for(self, song):
         return self._reasons.get(song_key(song), "")

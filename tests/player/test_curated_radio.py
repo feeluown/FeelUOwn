@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from feeluown.player import FM, PlaybackMode, Playlist, PlaylistMode, RadioSession
+from feeluown.player import FM, PlaybackMode, Playlist, PlaylistMode, CuratedRadio
 from feeluown.task import TaskManager
 from feeluown.utils.dispatch import Signal
 
@@ -19,63 +19,63 @@ def app(app_mock, song, song1, song2):
 
 
 def start(app, *songs):
-    app.fm.start_session(
+    app.fm.start_curated(
         [(s, f"reason for {s.title}") for s in songs],
         title="Night train", intent="Piano",
     )
-    return app.fm.session
+    return app.fm.curated_radio
 
 
 def test_start_and_steer_preserve_current_song(app, song, song1, song2, song3):
     pl = app.playlist
-    session = start(app, song3)
-    assert isinstance(session, RadioSession)
-    assert app.fm.can_steer and app.fm.is_active
+    radio = start(app, song3)
+    assert isinstance(radio, CuratedRadio)
+    assert radio.active and app.fm.is_active
     assert pl.playback_mode is PlaybackMode.sequential
     assert pl.list() == [song, song1, song3]
     version = app.fm.state_version
-    app.fm.steer_session([(song2, "softer")])
+    app.fm.steer_curated([(song2, "softer")])
     assert app.fm.state_version != version
     assert pl.current_song == song1
     assert pl.list() == [song, song1, song2]
-    assert app.fm.session is session
-    assert not session.events
-    assert session.title == "Night train"
-    assert session.reason_for(song2) == "softer"
+    assert app.fm.curated_radio is radio
+    assert not radio.events
+    assert radio.title == "Night train"
+    assert radio.reason_for(song2) == "softer"
     app.player.play.assert_not_called()
     app.player.stop.assert_not_called()
     app.player.resume.assert_not_called()
 
 
-def test_new_program_replaces_the_session(app, song2, song3):
+def test_new_program_replaces_the_radio(app, song2, song3):
     old = start(app, song3)
     app.playlist.set_current_song_with_media(song3, object())
-    session = start(app, song2)
-    assert session is not old
-    assert not old.active and session.active
+    radio = start(app, song2)
+    assert radio is not old
+    assert not old.active and radio.active
     app.player.media_loaded.emit()
-    assert not old.events and not session.events
+    assert not old.events and not radio.events
     app.playlist.set_current_song_with_media(song2, object())
     app.player.media_loaded.emit()
-    assert not old.events and session.events[0].number == 1
+    assert not old.events and radio.events[0].number == 1
 
 
-def test_ended_session_stops_observing_playback(app, song2, song3):
-    session = start(app, song2, song3)
+def test_ended_radio_stops_observing_playback(app, song2, song3):
+    radio = start(app, song2, song3)
     app.playlist.set_current_song_with_media(song2, object())
     app.player.media_loaded.emit()
     app.playlist.set_current_song_with_media(song3, object())
-    app.fm.stop_session()
+    app.fm.stop_curated()
     app.player.media_loaded.emit()
     app.playlist.song_skipped.emit(song3)
-    assert app.fm.session is session
-    assert [event.song for event in session.events] == [song2]
+    assert app.fm.curated_radio is radio
+    assert [event.song for event in radio.events] == [song2]
     app.playlist.clear()
-    assert app.fm.session is None
+    assert app.fm.curated_radio is None
 
 
 @pytest.mark.asyncio
-async def test_previous_eof_cannot_end_replacement_session(app, song2, song3):
+async def test_previous_eof_cannot_end_replacement_radio(app, song2, song3):
     app.task_mgr.loop = asyncio.get_running_loop()
     old = start(app, song3)
     app.playlist.next()
@@ -83,7 +83,7 @@ async def test_previous_eof_cannot_end_replacement_session(app, song2, song3):
     current = start(app, song2)
     await asyncio.sleep(0)
     assert not old.active and current.active
-    assert app.fm.session is current
+    assert app.fm.curated_radio is current
     assert app.fm.candidates.list_candidates() == [song2]
 
 
@@ -91,7 +91,7 @@ async def test_previous_eof_cannot_end_replacement_session(app, song2, song3):
 async def test_program_ends_with_listening_history(app, song, song1, song3):
     app.task_mgr.loop = asyncio.get_running_loop()
     pl = app.playlist
-    session = start(app, song3)
+    radio = start(app, song3)
     app.player.media_finished.emit()
     assert pl.current_song == song3
     pl.set_current_song_with_media(song3, object())
@@ -99,9 +99,8 @@ async def test_program_ends_with_listening_history(app, song, song1, song3):
     app.player.media_finished.emit()
     await asyncio.sleep(0)
     assert not app.fm.is_active
-    assert app.fm.session is session and not session.active
-    assert not app.fm.can_steer
-    assert session.events[0].song == song3
+    assert app.fm.curated_radio is radio and not radio.active
+    assert radio.events[0].song == song3
     app.player.stop.assert_called_once()
     app.show_msg.assert_not_called()
     assert pl.list() == [song, song1, song3]
@@ -110,18 +109,18 @@ async def test_program_ends_with_listening_history(app, song, song1, song3):
 
 def test_user_feedback_and_actual_listening_order(app, song2, song3, ekaf_song0):
     pl = app.playlist
-    session = start(app, song3, song2, ekaf_song0)
+    radio = start(app, song3, song2, ekaf_song0)
     pl.remove(song2, by_user=True)
     pl.set_current_song_with_media(song3, object())
-    assert [event.kind for event in session.events] == ["removed"]
+    assert [event.kind for event in radio.events] == ["removed"]
     app.player.media_loaded.emit()
     pl.next()
     pl.set_current_song_with_media(ekaf_song0, object())
     app.player.media_loading_failed.emit()
-    app.fm.steer_session([(song2, "quiet")])
+    app.fm.steer_curated([(song2, "quiet")])
     pl.set_current_song_with_media(song2, object())
     app.player.media_loaded.emit()
-    events = session.events
+    events = radio.events
     assert [e.kind for e in events] == [
         "removed", "played", "skipped", "play_failed", "played"
     ]
@@ -130,11 +129,11 @@ def test_user_feedback_and_actual_listening_order(app, song2, song3, ekaf_song0)
 
 
 def test_new_queue_revokes_program(app, song, song3):
-    session = start(app, song3)
+    radio = start(app, song3)
     app.playlist.set_models([song])
-    assert app.fm.session is None and not session.active
-    with pytest.raises(RuntimeError, match="No active radio session"):
-        app.fm.steer_session([(song3, "")])
+    assert app.fm.curated_radio is None and not radio.active
+    with pytest.raises(RuntimeError, match="No active curated radio"):
+        app.fm.steer_curated([(song3, "")])
     assert app.playlist.list() == [song]
     assert app.playlist.mode is PlaylistMode.normal
 
@@ -146,7 +145,7 @@ def test_stop_discards_upcoming_songs_even_from_shuffle(app, song, song1, song3,
     pl._current_song = song1
     start(app, song3)
     assert pl.list() == [song, song1, song3]
-    app.fm.stop_session()
+    app.fm.stop_curated()
     assert pl.current_song is None
     assert pl.playback_mode is PlaybackMode.random
     assert pl.list_unshuffled() == [song, song1]
@@ -162,27 +161,27 @@ async def test_play_candidate_then_external_song(
     mocker.patch.object(pl, "_prepare_media", return_value=object())
     mocker.patch.object(pl._metadata_mgr, "prepare_for_song")
     app.library.song_upgrade.side_effect = [ekaf_song0, song2]
-    session = start(app, ekaf_brief_song0, song3)
+    radio = start(app, ekaf_brief_song0, song3)
     await pl.a_play_model(ekaf_brief_song0)
     app.player.media_loaded.emit()
-    assert session.active
-    assert [event.kind for event in session.events] == ["played"]
-    assert session.events[0].reason == f"reason for {ekaf_brief_song0.title}"
+    assert radio.active
+    assert [event.kind for event in radio.events] == ["played"]
+    assert radio.events[0].reason == f"reason for {ekaf_brief_song0.title}"
     assert pl.list_fm_candidates() == [song3]
     await pl.a_play_model(song2)
-    assert app.fm.session is None and not session.active
+    assert app.fm.curated_radio is None and not radio.active
     assert pl.list() == [song, song1, ekaf_song0, song2]
 
 
 @pytest.mark.asyncio
 async def test_failed_track_cannot_restart_stopped_program(app, song2, song3):
     pl = app.playlist
-    session = start(app, song3, song2)
+    radio = start(app, song3, song2)
     pl.set_current_song_with_media(song3, None)
-    app.fm.stop_session()
+    app.fm.stop_curated()
     await asyncio.sleep(0)
-    assert not session.active
-    assert session.events[0].kind == "play_failed"
+    assert not radio.active
+    assert radio.events[0].kind == "play_failed"
     assert pl.list_fm_candidates() == []
     assert pl.current_song is None
 
@@ -190,11 +189,11 @@ async def test_failed_track_cannot_restart_stopped_program(app, song2, song3):
 def test_switch_to_continuous_fm_drops_only_unplayed_tracks(
     app, song, song1, song3, mocker
 ):
-    session = start(app, song3)
+    radio = start(app, song3)
     fetch = mocker.Mock()
     app.fm.activate(fetch, reset=False)
     assert app.fm.is_active
-    assert app.fm.session is None and not session.active
+    assert app.fm.curated_radio is None and not radio.active
     assert app.playlist.current_song == song1
     assert app.playlist.list() == [song, song1]
     app.playlist.next()
@@ -207,12 +206,12 @@ def test_switch_to_continuous_fm_drops_only_unplayed_tracks(
 @pytest.mark.asyncio
 async def test_pending_program_end_cannot_stop_new_fm(app, song3):
     app.task_mgr.loop = asyncio.get_running_loop()
-    session = start(app, song3)
+    radio = start(app, song3)
     app.playlist.next()
     app.player.media_finished.emit()
     app.fm.activate(lambda n: [], reset=False)
     await asyncio.sleep(0)
-    assert app.fm.session is None and not session.active
+    assert app.fm.curated_radio is None and not radio.active
     assert app.fm.is_active
     app.player.stop.assert_not_called()
 
@@ -226,10 +225,10 @@ async def test_late_fetch_cannot_take_over_another_program(app, song, song3, cou
     app.fm.activate(lambda n: [], reset=False)
     app.playlist.eof_reached.emit()
     future.set_result([song] * count)
-    session = start(app, song3)
+    radio = start(app, song3)
     before = list(app.playlist.list())
     await asyncio.sleep(0)
-    assert session.active and app.fm.is_active
+    assert radio.active and app.fm.is_active
     assert app.playlist.list() == before
     assert app.playlist.current_song == before[-2]
     app.show_msg.assert_not_called()
@@ -253,11 +252,11 @@ async def test_stop_while_preparing_cannot_restart_program(app, song3, mocker, s
     else:
         mocker.patch.object(app.playlist, "_prepare_media", return_value=object())
         mocker.patch("feeluown.player.metadata_assembler.aio.run_fn", prepare)
-    session = start(app, song3)
+    radio = start(app, song3)
     await asyncio.wait_for(preparing.wait(), 1)
-    app.fm.stop_session()
+    app.fm.stop_curated()
     release.set()
     await asyncio.sleep(0.01)
     app.player.play.assert_not_called()
     assert app.playlist.current_song is None
-    assert not session.active
+    assert not radio.active

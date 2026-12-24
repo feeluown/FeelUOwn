@@ -39,6 +39,17 @@ class FMCandidateManager:
             self._playlist.fm_add(song)
         return True
 
+    def replace(self, songs: list["BriefSongModel"]) -> bool:
+        """Replace upcoming songs without changing the current station or song.
+
+        The station still decides how to find its next batch of recommendations.
+        """
+        with self._playlist.queue_transaction():
+            if not self._is_active:
+                return False
+            self._playlist.replace_fm_candidates(songs)
+            return True
+
     @property
     def _is_active(self):
         return self._playlist.mode is PlaylistMode.fm

@@ -28,7 +28,7 @@ def _remaining(upcoming):
     return " · ".join(parts)
 
 
-class RadioSessionView(QWidget):
+class CuratedRadioView(QWidget):
     """Show a finite program and its controls above the playback queue."""
 
     def __init__(self, fm, parent=None):
@@ -39,7 +39,7 @@ class RadioSessionView(QWidget):
         self._next = ElidedLineLabel()
         self._reason = ElidedLineLabel()
         self._stop = TextButton(t("radio-program-stop"))
-        self._stop.clicked.connect(fm.stop_session)
+        self._stop.clicked.connect(fm.stop_curated)
         self.setup_ui()
         self.hide()
 
@@ -57,24 +57,24 @@ class RadioSessionView(QWidget):
         layout.addWidget(self._stop, alignment=Qt.AlignmentFlag.AlignLeft)
 
     def refresh(self, on_queue_tab):
-        session = self._fm.session
-        if not on_queue_tab or session is None:
+        radio = self._fm.curated_radio
+        if not on_queue_tab or radio is None:
             self.hide()
             return
         upcoming = self._fm.candidates.list_candidates()
-        self._title.set_src_text(session.title or t("radio-program-title"))
+        self._title.set_src_text(radio.title or t("radio-program-title"))
         self._remaining.set_src_text(
-            _remaining(upcoming) if session.active else t("radio-program-ended")
+            _remaining(upcoming) if radio.active else t("radio-program-ended")
         )
-        reason = session.intent
+        reason = radio.intent
         if upcoming:
             song = upcoming[0]
             self._next.set_src_text(
                 t("radio-program-next", title=song.title, artist=song.artists_name)
             )
-            reason = session.reason_for(song) or reason
+            reason = radio.reason_for(song) or reason
         self._next.setVisible(bool(upcoming))
         self._reason.set_src_text(reason)
         self._reason.setVisible(bool(reason))
-        self._stop.setVisible(session.active)
+        self._stop.setVisible(radio.active)
         self.show()
