@@ -1,6 +1,8 @@
 import asyncio
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+
+from pydantic import Field
 
 try:
     # MCP Python SDK >= 2: FastMCP was renamed to MCPServer.
@@ -67,6 +69,7 @@ from feeluown.serializers import DeserializerError, serialize, deserialize
 
 
 mcp = MCPServer("FeelUOwn")
+_MAX_RADIO_SONGS = 10
 _PROTOCOLS = (
     SupportsAlbumGet,
     SupportsAlbumSongsReader,
@@ -445,14 +448,14 @@ def _radio_matches(playlist, requested_songs, resolved_songs):
 async def radio_apply(
     action: Literal["start", "steer", "stop"],
     expected_version: str,
-    songs: list[RadioSong] | None = None,
+    songs: Annotated[list[RadioSong], Field(max_length=_MAX_RADIO_SONGS)] | None = None,
     title: str | None = None,
     intent: str | None = None,
 ) -> dict[str, Any]:
     """Apply a finite program using the state_version from radio_get_state.
 
     start switches to radio, keeping the current song and replacing the upcoming
-    queue. steer revises an active program. For either, supply 1-20 ordered
+    queue. steer revises an active program. For either, supply 1-10 ordered
     songs with title and artists_name or a song model from provider_search,
     plus optional reason. Results are in input order. Matching does not check
     media availability. stop ends playback and discards the remaining songs.
@@ -464,12 +467,16 @@ async def radio_apply(
         error = _check_radio_request(fm, action, expected_version)
         if error:
             return {"ok": False, "code": error}
+        if songs and len(songs) > _MAX_RADIO_SONGS:
+            return {"ok": False, "code": "INVALID_SONGS"}
         if action == "stop":
             fm.stop_curated()
             return {"ok": True, "state_version": fm.state_version}
-    if not songs or len(songs) > 20:
+    if not songs:
         return {"ok": False, "code": "INVALID_SONGS"}
 
+    # Keep one batch from queuing all its songs ahead of other clients.
+    # Library also limits the actual provider searches across batches.
     limit = asyncio.Semaphore(3)
 
     async def resolve_song(requested: RadioSong):

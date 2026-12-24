@@ -1,4 +1,5 @@
 # mypy: disable-error-code=type-abstract
+import asyncio
 import logging
 import warnings
 from collections import Counter
@@ -6,7 +7,7 @@ from dataclasses import dataclass
 from typing import Callable, Optional, TypeVar, List, TYPE_CHECKING
 
 from feeluown.media import Media, MediaType
-from feeluown.utils.aio import run_fn, as_completed
+from feeluown.utils.aio import as_completed, run_afn_ref, run_fn
 from feeluown.utils.dispatch import Signal
 from feeluown.library.base import SearchType, ModelType
 from feeluown.library.provider import Provider
@@ -96,6 +97,9 @@ class Library:
         """
         self._providers_standby = providers_standby
         self._providers = set()
+        # Share the search budget across concurrent metadata matching requests.
+        self._match_slots = asyncio.Semaphore(3)
+        self._match_start_lock = asyncio.Lock()
         self.ytdl: Optional["Ytdl"] = None
         self.ai: Optional["AI"] = None
 
@@ -276,11 +280,25 @@ class Library:
         suggestion = BriefSongModel(
             identifier="suggestion", title=title, artists_name=artists_name
         )
-        matches = await self.a_list_song_standby_v3(
-            suggestion,
-            SongStandbyOptions(score_fn=score, single_full_score_per_source=True),
-        )
-        return matches[0] if matches else None
+        # A normal standby search queries multiple providers in parallel. Try
+        # preferred sources first and stop at the first exact match so each
+        # slot accounts for just one provider search.
+        sources = self._get_registered_provider_ids(self._providers_standby)
+        sources.extend(p.identifier for p in self.list() if p.identifier not in sources)
+        for source in sources:
+            # Stagger starts without holding the lock during network I/O.
+            async with self._match_start_lock:
+                await asyncio.sleep(0.05)
+                await self._match_slots.acquire()
+            # Cancelling the caller cannot stop a provider's worker thread.
+            # Keep its slot until this search finishes, even on disconnect.
+            options = SongStandbyOptions(source_in=[source], score_fn=score)
+            task = run_afn_ref(self.a_list_song_standby_v3, suggestion, options)
+            task.add_done_callback(lambda _: self._match_slots.release())
+            matches = await asyncio.shield(task)
+            if matches:
+                return matches[0]
+        return None
 
     async def a_list_song_standby_v3(
         self,

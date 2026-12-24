@@ -24,10 +24,11 @@ the state. For a change, pass that exact version as `expected_version`.
 
 ## Submit one ordered program
 
-Send an ordered list of 1–20 songs in `songs`. For each song, provide `title`
-and `artists_name` or put the complete song JSON from `provider_search` in
-`model`. Never invent provider identifiers. Keep version qualifiers such as
-Live and give a short musical reason for each transition in the user's language.
+Send 1–10 songs in playback order in `songs` for both `start` and `steer`.
+If you already have the complete song JSON from `provider_search`, put it in
+`model` to avoid another search. Otherwise provide `title` and `artists_name`.
+Never invent provider identifiers. Keep version qualifiers such as Live and
+give a short musical reason for each transition in the user's language.
 
 Use `start` to switch to radio. The current song continues and the program
 replaces the upcoming queue. FeelUOwn does not save the previous queue.
@@ -52,7 +53,8 @@ and call `radio_apply`.
   `upcoming` entries in order and add the new song at the end. Preserve exact
   recordings by matching their `source` and `identifier` to complete models
   from `playlist_list_songs()`. Keep each song's reason. Omit `title` or
-  `intent` to keep its current value.
+  `intent` to keep its current value. If the request exceeds 10 songs, offer
+  a shorter selection. Splitting it across calls would replace earlier songs.
 - Use `stop` with the version and omit `songs` to end playback and discard
   the remaining songs. Listening history remains readable after the end.
   Use `player_pause()` for a temporary pause.

@@ -29,9 +29,11 @@ async def test_mixed_program_without_internal_ai(app, song, song2, provider, moc
     match = BriefSongModel(
         source="fake", identifier="x", title="Night  Train", artists_name="MOON"
     )
-    mocker.patch.object(
+    app.library.set_providers_standby(["fake"])
+    preferred = mocker.patch.object(
         provider, "search", return_value=SimpleSearchResult(q="", songs=[match])
     )
+    fallback = mocker.patch.object(app.library.get("ekaf"), "search", return_value=None)
     suggestion = RadioSong("night train", "Moon", reason="Gentle piano")
     exact = RadioSong(model=serialize("python", song2))
     idle = radio_get_state()
@@ -42,6 +44,10 @@ async def test_mixed_program_without_internal_ai(app, song, song2, provider, moc
         title="Midnight",
     )
     assert result["results"] == ["matched", "unmatched", "matched", "duplicate"]
+    # Exact models skip search. Only the missing live version needs a fallback.
+    assert preferred.call_count == 2
+    fallback.assert_called_once()
+    assert fallback.call_args.args[0] == "Night Train (Live) Moon"
     assert app.playlist.list() == [song, match, song2]
     state = radio_get_state()
     assert state["title"] == "Midnight"
@@ -63,7 +69,8 @@ async def test_invalid_and_missing_songs_do_not_replace_queue(app, song, mocker)
     songs = [RadioSong("Missing", "Artist"), RadioSong(model={})]
     assert (await radio_apply("steer", version, songs))["code"] == "SESSION_INACTIVE"
     assert (await radio_apply("start", version, []))["code"] == "INVALID_SONGS"
-    assert (await radio_apply("start", version, songs * 11))["code"] == "INVALID_SONGS"
+    too_many = [RadioSong("Missing", "Artist")] * 11
+    assert (await radio_apply("start", version, too_many))["code"] == "INVALID_SONGS"
     search.assert_not_called()
     result = await radio_apply("start", version, songs)
     assert result["code"] == "NO_MATCHES"
@@ -102,7 +109,51 @@ async def test_concurrent_steer_checks_version_at_commit(
 
 
 @pytest.mark.asyncio
-async def test_search_concurrency_and_order(app, mocker):
+async def test_concurrent_programs_share_provider_search_limits(app, mocker):
+    starts = []
+    saturated, release = asyncio.Event(), asyncio.Event()
+    app.library.set_providers_standby(["fake"])
+
+    async def search(keyword, source_in):
+        starts.append((asyncio.get_running_loop().time(), source_in))
+        if len(starts) == 3:
+            saturated.set()
+        await release.wait()
+        yield SimpleSearchResult(q=keyword)
+
+    mocker.patch.object(app.library, "a_search", search)
+    version = radio_get_state()["state_version"]
+    songs = [RadioSong(f"Song {i}", "Artist") for i in range(4)]
+    first = asyncio.create_task(radio_apply("start", version, songs[:1]))
+    second = asyncio.create_task(radio_apply("start", version, songs[1:]))
+    try:
+        await asyncio.wait_for(saturated.wait(), timeout=2)
+        first.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await first
+        # The cancelled caller's provider search is still running. The fourth
+        # search must wait even after the next start interval has elapsed.
+        await asyncio.sleep(0.1)
+        assert len(starts) == 3
+    finally:
+        release.set()
+        await second
+
+    # Only the second request should fall back to the next provider.
+    assert [sources for _, sources in starts] == [["fake"]] * 4 + [["ekaf"]] * 3
+    times = [start for start, _ in starts]
+    assert all(b - a >= 0.04 for a, b in zip(times, times[1:]))
+
+
+@pytest.mark.asyncio
+async def test_radio_apply_advertises_song_limit():
+    tool = next(t for t in await mcpserver.mcp.list_tools() if t.name == "radio_apply")
+    schema = tool.model_dump(by_alias=True)["inputSchema"]["properties"]["songs"]
+    assert any(item.get("maxItems") == 10 for item in schema["anyOf"])
+
+
+@pytest.mark.asyncio
+async def test_search_concurrency_and_order(app, song1, mocker):
     running = peak = 0
 
     async def search(title, artists_name):
@@ -113,13 +164,22 @@ async def test_search_concurrency_and_order(app, mocker):
         running -= 1
         return BriefSongModel(source="fake", identifier=title, title=title)
 
-    mocker.patch.object(app.library, "a_match_song_by_metadata", search)
+    search_mock = mocker.patch.object(
+        app.library, "a_match_song_by_metadata", side_effect=search
+    )
     songs = [RadioSong(f"Song {i}", "Artist") for i in range(10)]
-    await radio_apply("start", radio_get_state()["state_version"], songs)
+    result = await radio_apply("start", radio_get_state()["state_version"], songs)
+    assert result["ok"]
     assert 1 < peak <= 3
     assert [s.title for s in app.fm.candidates.list_candidates()] == [
         song.title for song in songs
     ]
+    state = radio_get_state()
+    too_many = songs + [RadioSong(model=serialize("python", song1))]
+    result = await radio_apply("steer", state["state_version"], too_many)
+    assert result["code"] == "INVALID_SONGS"
+    assert search_mock.await_count == 10
+    assert radio_get_state() == state
 
 
 def test_pause_and_resume_preserve_curated_program(app, song1, mocker):
