@@ -281,6 +281,8 @@ def test_show_bitrate(qtbot, app_mock):
 
 
 def test_playlist_overlay(qtbot, app_mock):
+    app_mock.config.ENABLE_INTERNAL_AI_CLIENT = True
+    app_mock.fm.curated_radio = None
     app_mock.playlist.playback_mode = PlaybackMode.one_loop
     app_mock.playlist.list.return_value = []
     app_mock.ai = None
@@ -293,16 +295,18 @@ def test_playlist_overlay(qtbot, app_mock):
 
 
 def test_playlist_overlay_enter_ai_radio(qtbot, app_mock, mocker):
+    app_mock.config.ENABLE_INTERNAL_AI_CLIENT = True
     app_mock.playlist.playback_mode = PlaybackMode.one_loop
     app_mock.playlist.mode = PlaylistMode.normal
     app_mock.ai = FakeAI()
     app_mock.fm.is_active = False
+    app_mock.fm.curated_radio = None
     app_mock.ui.ai_chat_overlay.show = mocker.MagicMock()
     app_mock.ui.ai_chat_overlay.raise_ = mocker.MagicMock()
     w = PlaylistOverlay(app_mock)
     qtbot.addWidget(w)
 
-    w.enter_ai_radio()
+    w._ai_radio_btn.click()
 
     assert app_mock.ai.radio is not None
     assert app_mock.ai.activate_radio_calls == [True]
@@ -1648,6 +1652,7 @@ def test_playlist_overlay_uses_fm_candidate_delegate_on_playlist_tab(
     app_mock.ai = FakeAI()
     app_mock.ai.radio = FakeAIRadio()
     app_mock.fm.is_active = False
+    app_mock.fm.curated_radio = None
     app_mock.size.return_value = QSize(960, 600)
     w = PlaylistOverlay(app_mock)
     qtbot.addWidget(w)

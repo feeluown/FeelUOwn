@@ -1,4 +1,8 @@
-from typing import Any
+import asyncio
+from dataclasses import dataclass
+from typing import Annotated, Any, Literal
+
+from pydantic import Field
 
 try:
     # MCP Python SDK >= 2: FastMCP was renamed to MCPServer.
@@ -12,6 +16,7 @@ except ImportError:
     MCP_V2 = False
 
 from feeluown.app import App, get_app
+from feeluown.excs import ProviderIOError
 from feeluown.library import (
     ModelType,
     reverse,
@@ -59,10 +64,12 @@ from feeluown.library.provider_protocol import (
     SupportsVideoGet,
     SupportsVideoWebUrl,
 )
+from feeluown.player.curated_radio import song_key
 from feeluown.serializers import DeserializerError, serialize, deserialize
 
 
 mcp = MCPServer("FeelUOwn")
+_MAX_RADIO_SONGS = 10
 _PROTOCOLS = (
     SupportsAlbumGet,
     SupportsAlbumSongsReader,
@@ -246,24 +253,23 @@ def _build_brief_video(provider_id: str, video_id: str) -> BriefVideoModel:
 @mcp.tool()
 def player_nowplaying_metadata() -> dict[str, Any] | None:
     """
-    Get the metadata of the currently playing track.
+    Get the metadata of the current song.
     """
     return _player_nowplaying_metadata()
 
 
+# Expose both lists to clients that only support tools, keeping the resource URIs.
+@mcp.tool(name="playlist_list_songs")
 @mcp.resource("fuo://player/playlist")
 def playlist_list() -> list[dict[str, Any]]:
-    """
-    List all tracks in the current playlist queue.
-    Each item includes a `uri` field.
-    """
+    """List the full playback queue in order, including each song's URI and model."""
     return _playlist_list()
 
 
 @mcp.resource("fuo://player/nowplaying")
 def nowplaying() -> dict[str, Any] | None:
     """
-    Get the current playing track info.
+    Get the URI and metadata of the current song.
     """
     metadata = _player_nowplaying_metadata()
     if metadata is None:
@@ -274,8 +280,10 @@ def nowplaying() -> dict[str, Any] | None:
     }
 
 
+@mcp.tool(name="library_list_providers")
 @mcp.resource("fuo://library/providers")
 def library_providers() -> list[dict[str, Any]]:
+    """List available music sources. Use the returned id as provider_id in searches."""
     app = _require_app()
     providers = []
     for provider in app.library.list():
@@ -290,26 +298,34 @@ def library_providers() -> list[dict[str, Any]]:
 
 @mcp.tool()
 def player_toggle() -> None:
+    """Toggle play/pause. Use player_pause or player_play for an explicit request."""
     _require_app().player.toggle()
 
 
 @mcp.tool()
 def player_play() -> None:
+    """Resume a paused song. To start a specific song, use playlist_play_model_json."""
     _require_app().player.resume()
 
 
 @mcp.tool()
 def player_pause() -> None:
+    """Pause playback, keeping the current position, queue and any active radio."""
     _require_app().player.pause()
 
 
 @mcp.tool()
 def player_seek(position: float) -> None:
+    """Seek to an absolute time in seconds. Wait for the song to load first."""
     _require_app().player.position = position
 
 
 @mcp.tool()
 def player_status() -> dict[str, Any]:
+    """Read playback state, current song, position and duration (seconds).
+
+    fm_active covers all radio stations. Use radio_get_state for curated programs.
+    """
     app = _require_app()
     player = app.player
     playlist = app.playlist
@@ -319,33 +335,200 @@ def player_status() -> dict[str, Any]:
         "duration": player.duration,
         "volume": player.volume,
         "playback_mode": playlist.playback_mode.name,
+        "fm_active": app.fm.is_active,
         "nowplaying": nowplaying(),
     }
 
 
 @mcp.tool()
 def playlist_next() -> None:
+    """Skip to the next song in the playback queue."""
     _require_app().playlist.next()
 
 
 @mcp.tool()
 def playlist_previous() -> None:
+    """Go to the previous song in the playback queue."""
     _require_app().playlist.previous()
+
+
+@dataclass
+class RadioSong:
+    """A song requested through radio_apply, identified by metadata or a model."""
+
+    title: str = ""
+    artists_name: str = ""
+    reason: str = ""
+    model: dict[str, Any] | None = None
+
+
+def _radio_song(song, reason):
+    return {
+        "title": song.title,
+        "artists_name": song.artists_name,
+        "duration": song.duration_ms,
+        "source": song.source,
+        "identifier": song.identifier,
+        "reason": reason,
+    }
+
+
+def _radio_event(event):
+    item = {"type": event.kind, "song": _radio_song(event.song, event.reason)}
+    if event.number is not None:
+        item["number"] = event.number
+    return item
+
+
+@mcp.tool()
+def radio_get_state() -> dict[str, Any]:
+    """Read the current program, upcoming songs and recent listening events.
+
+    Status describes the curated program. A provider's own radio can still
+    be playing when status is idle. Only an active program accepts steer or stop.
+    Events include explicit liked, disliked and more_like_this feedback for
+    this program. A skip or playback failure alone does not imply dislike.
+    Read before writing. Only played events count toward listening order.
+    """
+    app = _require_app()
+    fm, pl = app.fm, app.playlist
+    with pl.queue_transaction():
+        radio = fm.curated_radio
+        current = pl.current_song
+        index = pl.current_song_index()
+        remaining = len(pl) - (0 if index is None else index + 1)
+        status = "idle"
+        upcoming = []
+        events = []
+        if radio is not None:
+            status = "active" if radio.active else "ended"
+            upcoming = [
+                _radio_song(song, radio.reason_for(song))
+                for song in fm.candidates.list_candidates()
+            ]
+            remaining = len(upcoming)
+            events = [_radio_event(event) for event in radio.events]
+        reason = radio.reason_for(current) if radio and current else ""
+        return {
+            "state_version": fm.state_version,
+            "status": status,
+            "current_song": _radio_song(current, reason) if current else None,
+            "queue_remaining": remaining,
+            "title": radio.title if radio else "",
+            "intent": radio.intent if radio else "",
+            "upcoming": upcoming,
+            "events": events,
+        }
+
+
+def _check_radio_request(fm, action, expected_version):
+    # Queue replacement is available to all stations. MCP controls curated ones only.
+    radio = fm.curated_radio
+    if action != "start" and (radio is None or not radio.active):
+        return "SESSION_INACTIVE"
+    if expected_version != fm.state_version:
+        return "CONFLICT"
+    return None
+
+
+def _radio_matches(playlist, requested_songs, resolved_songs):
+    seen = {song_key(song) for song in playlist.list_fm_prefix()}
+    accepted, results = [], []
+    for requested, song in zip(requested_songs, resolved_songs):
+        if song is None:
+            results.append("unmatched")
+        elif song_key(song) in seen:
+            results.append("duplicate")
+        else:
+            seen.add(song_key(song))
+            accepted.append((song, requested.reason))
+            results.append("matched")
+    return accepted, results
+
+
+@mcp.tool()
+async def radio_apply(
+    action: Literal["start", "steer", "stop"],
+    expected_version: str,
+    songs: Annotated[list[RadioSong], Field(max_length=_MAX_RADIO_SONGS)] | None = None,
+    title: str | None = None,
+    intent: str | None = None,
+) -> dict[str, Any]:
+    """Apply a finite program using the state_version from radio_get_state.
+
+    start switches to radio, keeping the current song and replacing the upcoming
+    queue. steer revises an active program. For either, supply 1-10 ordered
+    songs with title and artists_name or a song model from provider_search,
+    plus optional reason. Results are in input order. Matching does not check
+    media availability. stop ends playback and discards the remaining songs.
+    On CONFLICT read the state again before deciding what to do.
+    """
+    app = _require_app()
+    fm = app.fm
+    with app.playlist.queue_transaction():
+        error = _check_radio_request(fm, action, expected_version)
+        if error:
+            return {"ok": False, "code": error}
+        if songs and len(songs) > _MAX_RADIO_SONGS:
+            return {"ok": False, "code": "INVALID_SONGS"}
+        if action == "stop":
+            fm.stop_curated()
+            return {"ok": True, "state_version": fm.state_version}
+    if not songs:
+        return {"ok": False, "code": "INVALID_SONGS"}
+
+    # Limit songs per program. Each song can search all its sources in parallel.
+    song_slots = asyncio.Semaphore(3)
+    start_lock = asyncio.Lock()
+
+    async def resolve_song(requested: RadioSong):
+        if requested.model is not None:
+            try:
+                song = _model_from_json_payload(requested.model.copy())
+            except (DeserializerError, KeyError, TypeError, ValueError):
+                return None
+            if isinstance(song, BriefSongModel) and app.library.get(song.source):
+                return song
+            return None
+        if not requested.title.strip() or not requested.artists_name.strip():
+            return None
+        async with song_slots:
+            # Stagger starts without holding the lock during the search.
+            async with start_lock:
+                await asyncio.sleep(0.05)
+            try:
+                return await app.library.a_match_song_by_metadata(
+                    requested.title.strip(), requested.artists_name.strip()
+                )
+            except (ProviderIOError, asyncio.TimeoutError):
+                return None
+
+    resolved_songs = await asyncio.gather(*(resolve_song(song) for song in songs))
+    # Matching can outlive a song or a station. Recheck and commit together.
+    with app.playlist.queue_transaction():
+        error = _check_radio_request(fm, action, expected_version)
+        if error:
+            return {"ok": False, "code": error}
+        accepted, results = _radio_matches(app.playlist, songs, resolved_songs)
+        if not accepted:
+            return {"ok": False, "code": "NO_MATCHES", "results": results}
+        apply = fm.start_curated if action == "start" else fm.steer_curated
+        apply(accepted, title=title, intent=intent)
+        return {"ok": True, "results": results, "state_version": fm.state_version}
 
 
 @mcp.tool()
 def playlist_clear() -> None:
+    """Stop playback and clear the entire queue and any curated program history."""
     _require_app().playlist.clear()
 
 
 @mcp.tool()
 def playlist_add_model_json(model: dict[str, Any]) -> bool:
-    """
-    Deserialize a song/video model JSON payload and append it to the playlist.
+    """Append a song or video to the end of the queue without starting playback.
 
-    The payload can be passed directly from provider tool outputs, such as
-    entries in ``provider_search(...)[i]["result"]["songs"]`` /
-    ``provider_search(...)[i]["result"]["videos"]``.
+    Pass the complete model from provider_search. Appending exits radio mode.
+    To revise an active curated program, use radio_apply with steer.
     """
     app = _require_app()
     try:
@@ -358,11 +541,11 @@ def playlist_add_model_json(model: dict[str, Any]) -> bool:
 
 @mcp.tool()
 def playlist_play_model_json(model: dict[str, Any]) -> bool:
-    """
-    Deserialize a song/video model JSON payload and play it immediately.
+    """Request immediate playback of a song or video.
 
-    The payload shape is the same as ``playlist_add_model_json`` and can be
-    passed directly from provider tool outputs.
+    Pass the complete model from provider_search or playlist_list_songs.
+    Playing a song outside the queue exits radio mode. True means the request
+    was accepted. Loading is asynchronous, so check player_status for progress.
     """
     app = _require_app()
     try:
@@ -375,6 +558,7 @@ def playlist_play_model_json(model: dict[str, Any]) -> bool:
 
 @mcp.tool()
 def provider_capabilities(provider_id: str) -> dict[str, Any] | None:
+    """List the operations supported by a music source from library_list_providers."""
     app = _require_app()
     provider = app.library.get(provider_id)
     if provider is None:
@@ -393,21 +577,22 @@ def provider_search(
     type_in: str | None = None,
     limit: int | None = None,
 ) -> list[dict[str, Any]] | None:
-    """
-    Search provider resources. Returns a list of results per search type.
+    """Search one music source without changing playback.
 
-    Each returned item has the shape:
-    ``{"type": "...", "source": "...", "result": <serialized payload>}``.
-
-    For song/video results, serialized models inside ``result`` can be used
-    directly as the ``model`` argument of ``playlist_add_model_json`` or
-    ``playlist_play_model_json``.
+    Get provider_id from library_list_providers. type_in accepts song (default),
+    album, artist, playlist or video, including comma-separated combinations.
+    limit caps results per type. Each item has type, source and result fields.
+    Pass one complete object from result.songs or result.videos, including
+    __type__, as model to playlist_play_model_json or playlist_add_model_json.
     """
     provider = _provider_from_id(provider_id)
     if provider is None:
         return None
     try:
-        types = SearchType.batch_parse(type_in) if type_in else [SearchType.so]
+        types = (
+            [SearchType.parse(part.strip()) for part in type_in.split(",")]
+            if type_in else [SearchType.so]
+        )
     except ValueError:
         return None
     results = []
@@ -738,6 +923,7 @@ def provider_current_user_list_radio_songs(
     count: int = 20,
     limit: int | None = None,
 ) -> list[dict[str, Any]] | None:
+    """Read a provider's personal radio recommendations without starting playback."""
     provider = _provider_from_id(provider_id)
     if provider is None or not isinstance(provider, SupportsCurrentUserListRadioSongs):
         return None

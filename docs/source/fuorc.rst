@@ -74,6 +74,9 @@ AI_RADIO_PROMPT             ``str``    ``...``        AI Radio 功能的 PROMPT
 =============================    =========  ============    =========
 ENABLE_WEB_SERVER                ``bool``    ``False``      开启 WEB 服务
 WEB_PORT                         ``int``     ``23332``      WEB 服务端口
+ENABLE_MCP_SERVER                ``bool``    ``False``      开启 MCP 服务
+MCP_PORT                         ``int``     ``23335``      MCP 服务端口
+ENABLE_INTERNAL_AI_CLIENT        ``bool``    ``False``      启用内置 AI 助手和 AI 电台
 ENABLE_NEW_HOMEPAGE              ``bool``    ``False``      开启新版主页
 ENABLE_MV_AS_STANDBY             ``bool``    ``True``       使用 MV 作为歌曲资源
 PLAYBACK_CROSSFADE               ``bool``    ``False``      开启淡入淡出
@@ -95,22 +98,62 @@ MPV_AUDIO_DEVICE            ``str``    ``auto``       MPV 播放设备
 .. autofunction:: feeluown.app.config.create_config
 
 
-AI 助手配置
---------------
+用外部助手控制播放和编排电台
+------------------------------------
 
-要使用 AI 助手，你需要首先做两件事
+安装 FeelUOwn 的 ``mcpserver`` 可选依赖，并在 ``~/.fuorc`` 中开启服务。
+这条路径无需配置内置 AI 助手。保留默认的本机监听设置即可::
 
-1. 确保已经安装了 OpenAI 的 Python 包
-2. 并且自己有 OpenAI/DeepSeek/Kimi/豆包/智谱AI 等大模型平台（任意一个）的 的 API Key
+    config.ENABLE_MCP_SERVER = True
+    config.ALLOW_LAN_CONNECT = False
 
-安装 OpenAI 的 Python 包比较简单，如果你是使用 pipx 安装的，你可以运行::
+重启 FeelUOwn，使用支持 Streamable HTTP 且能访问本机的 MCP 客户端连接
+``http://127.0.0.1:23335/mcp`` 。只连接信任的客户端，服务也提供播放器控制和曲库访问工具。
 
-    pipx inject feeluown openai
+连接后就能搜索和控制播放，无需安装 Skill。可以在同一次对话里试试下面几个操作。
 
-如果你使用的是 Linux 系统包管理器，你只需要在系统环境中安装 openai 包即可。
+1. 「搜一下王菲的《梦中人》。」助手只展示搜索结果。
+2. 「播放第一首。」助手点播刚才列出的第一首歌。
+3. 「暂停一下。」然后说「接着播」，从刚才的位置继续听。
 
-获取 API Key 的方法需要参考各个 AI 平台方的文档。以 DeepSeek 为例，你需要在 DeepSeek
-“API 开放平台”注册并申请一个 API KEY。然后在 ``~/.furoc`` 中进行如下配置。
+如果客户端支持 Skill，可以加载完整的
+`skills/feeluown 目录 <https://github.com/feeluown/FeelUOwn/tree/master/skills/feeluown>`_ 。
+入口文件 ``SKILL.md`` 说明如何搜索、点播和管理队列。编排电台时，助手再按需读取
+``references/radio.md`` 。
+
+试着说「这首别切，接着排五首适合坐夜车的歌」。助手先用 ``radio_get_state`` 读取状态，
+再用 ``radio_apply`` 提交节目。关掉对话后，播放器会按顺序播完并停止。
+另一个已连接的对话也能读取本次电台最近的 50 条记录，按实际听过的歌调整后续安排。
+
+开台会切换到电台模式。当前歌曲继续播放，原来的待播歌曲会被节目单替换，不会另存一份。
+调台只替换还没播的部分。想提前结束时，可以在播放队列上方点击「结束电台」。
+
+开台后，从播放队列上方或系统托盘菜单打开「桌面电台卡片」，就能看到当前歌曲的
+选曲理由和接下来三首歌。拖动卡片可以移动它，拖动右下角可以缩放。卡片会记住位置和大小。
+也可以按 Ctrl++ 放大、Ctrl+- 缩小、Ctrl+0 恢复默认大小（macOS 用 ⌘ 代替 Ctrl）。
+按 Esc 或点击右上角的 × 隐藏卡片，播放会继续。
+
+「喜欢」和「多来点这种」会记在本次电台的收听记录里，再点一次可撤销。
+下次请助手调台时，它可以读取这些反馈来选歌。点击「不想听」还会立即跳到下一首。
+这些操作不会修改本地收藏或音乐平台上的偏好。
+
+
+内置 AI 助手配置
+------------------
+
+内置 AI 助手和 AI 电台默认关闭。即使已配置 API Key，FeelUOwn 也会跳过内置客户端的
+初始化，隐藏侧栏、首页、播放队列和设置中的相关入口。通过 MCP 使用外部助手不受影响。
+
+如果之前已经配置好内置助手，在 ``~/.fuorc`` 中添加以下配置并重启 FeelUOwn 即可恢复::
+
+    config.ENABLE_INTERNAL_AI_CLIENT = True
+
+首次使用时，请安装 FeelUOwn 的 ``ai`` 可选依赖，并准备好兼容 OpenAI 接口的 API Key。
+如果是通过 pipx 安装的 FeelUOwn，可以这样补装依赖::
+
+    pipx inject feeluown 'langchain[openai]>=1.0'
+
+以 DeepSeek 为例，启用开关后，还需在 ``~/.fuorc`` 中配置以下三项。
 
 .. code:: python
 

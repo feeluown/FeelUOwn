@@ -257,4 +257,4 @@ class PlayerPlaylistView(SongMiniCardListView):
                 )
                 self._app.playlist.next()
             else:
-                self._app.playlist.remove(song)
+                self._app.playlist.remove(song, by_user=True)

@@ -10,7 +10,7 @@ from PyQt6.QtGui import (
 )
 from PyQt6.QtWidgets import (
     QAbstractItemView, QButtonGroup, QGraphicsOpacityEffect, QHBoxLayout, QLabel,
-    QPushButton, QSizeGrip,
+    QPushButton,
     QStyledItemDelegate, QToolButton, QVBoxLayout, QWidget,
 )
 from requests.exceptions import RequestException
@@ -20,6 +20,7 @@ from feeluown.gui.helpers import esc_hide_widget
 from feeluown.gui.theme import DARK, MacOSDark
 from feeluown.gui.widgets.comment_list import CommentListModel, CommentListView
 from feeluown.gui.widgets.labels import ElidedLineLabel
+from feeluown.gui.widgets.size_grip import CornerSizeGrip
 from feeluown.i18n import human_readable_number, t
 from feeluown.library import CommentSort, SupportsSongComments, SupportsSongHotComments
 from feeluown.utils.aio import run_fn
@@ -113,16 +114,6 @@ class _CommentDelegate(QStyledItemDelegate):
         painter.restore()
 
 
-class _ResizeGrip(QSizeGrip):
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(_text_color(self.window().palette(), 140))
-        for offset in (4, 8, 12):
-            painter.drawLine(self.width() - offset, self.height() - 2,
-                             self.width() - 2, self.height() - offset)
-
-
 class SongCommentsWindow(QWidget):
     """A separate, scrollable window for the current song's top ten comments."""
 
@@ -181,9 +172,8 @@ class SongCommentsWindow(QWidget):
 
         toolbar.addStretch(1)
         toolbar.addWidget(self._refresh_button)
-        grip = _ResizeGrip(self)
+        grip = CornerSizeGrip(self)
         grip.setFixedSize(14, 14)
-        grip.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(22, 12, 16, 10)
         layout.setSpacing(8)
@@ -240,7 +230,7 @@ class SongCommentsWindow(QWidget):
             palette.setColor(role, background)
         rgb = f"{foreground.red()}, {foreground.green()}, {foreground.blue()}"
         self.setStyleSheet(f"""
-            QLabel {{ color: {foreground.name()}; background: transparent; }}
+            QLabel, QSizeGrip {{ color: {foreground.name()}; background: transparent; }}
             QLabel#commentMessage {{ color: rgba({rgb}, 170); padding: 20px; }}
             QPushButton#commentSort {{
                 color: rgba({rgb}, 170); background: transparent;

@@ -21,6 +21,7 @@ notify-on-track-changed-desc = 切换{ -track }时显示桌面通知
 notify-duration-desc = 桌面通知保留时长(ms)
 playback-crossfade-desc = 播放暂停淡入淡出
 playback-crossfade-duration-desc = 淡入淡出持续时间
+enable-internal-ai-client-desc = 启用内置 AI 助手和 AI 电台（需要 API 密钥）
 openai-api-baseurl-desc = OpenAI API 基础 URL
 openai-api-key-desc = OpenAI API 密钥
 openai-model-desc = OpenAI 模型名称

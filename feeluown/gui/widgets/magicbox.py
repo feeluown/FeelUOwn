@@ -32,7 +32,10 @@ class MagicBox(QLineEdit):
 
         self._app = app
         self.setPlaceholderText(t("search-box-placeholder"))
-        self.setToolTip(t("search-box-tooltip"))
+        tooltip = t("search-box-tooltip")
+        if app.ui.ai_chat_overlay is not None:
+            tooltip += "\n" + t("search-box-ai-chat-hint")
+        self.setToolTip(tooltip)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(32)
         self.setFrame(False)

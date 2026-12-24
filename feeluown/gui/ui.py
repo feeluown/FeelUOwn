@@ -1,6 +1,7 @@
 import logging
 from PyQt6.QtWidgets import QSizePolicy, QSplitter, QVBoxLayout
 
+from feeluown.gui.components.desktop_radio import DesktopRadioCard
 from feeluown.gui.widgets.separator import Separator
 from feeluown.gui.widgets.settings import SettingsDialog
 from feeluown.gui.widgets.messageline import MessageLine
@@ -28,16 +29,17 @@ class Ui:
 
         # Create widgets that don't rely on other widgets first.
         self.ai_chat_overlay = None
-        try:
-            from feeluown.gui.uimain.ai_chat import create_aichat_overlay
-        except ImportError as e:
-            logger.warning(f"AIChatOverlay is not available: {e}")
-        else:
-            if self._app.ai is not None:
+        if app.ai is not None:
+            try:
+                from feeluown.gui.uimain.ai_chat import create_aichat_overlay
+            except ImportError as e:
+                logger.warning(f"AIChatOverlay is not available: {e}")
+            else:
                 self.ai_chat_overlay = create_aichat_overlay(app, parent=app)
                 self.ai_chat_overlay.hide()
         self.lyric_window = LyricWindow(self._app)
         self.lyric_window.hide()
+        self.radio_card = DesktopRadioCard(app)
         self.playlist_overlay = PlaylistOverlay(app, parent=app)
         self.nowplaying_overlay = NowplayingOverlay(app, parent=app)
 

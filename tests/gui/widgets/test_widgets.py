@@ -1,7 +1,46 @@
 import time
+from PyQt6.QtCore import QPoint, Qt
+from PyQt6.QtGui import QImage
+
 from feeluown.utils.reader import create_reader
 from feeluown.library.models import CommentModel, BriefUserModel, BriefCommentModel
 from feeluown.gui.widgets.comment_list import CommentListModel, CommentListView
+from feeluown.gui.widgets.cover_label import CoverLabel
+from feeluown.gui.widgets.frameless import ResizableFramelessContainer
+from feeluown.gui.widgets.size_grip import CornerSizeGrip
+
+
+def test_corner_grip_resizes_without_moving_the_window(qtbot):
+    window = ResizableFramelessContainer()
+    qtbot.addWidget(window)
+    window.resize(240, 200)
+    window.move(30, 30)
+    grip = CornerSizeGrip(window)
+    grip.setGeometry(222, 182, 18, 18)
+    window.show()
+    origin = window.pos()
+    start = grip.rect().center()
+    end = start + QPoint(30, 20)
+    qtbot.mousePress(grip, Qt.MouseButton.LeftButton, pos=start)
+    qtbot.mouseMove(grip, pos=end)
+    qtbot.mouseRelease(grip, Qt.MouseButton.LeftButton, pos=end)
+    assert window.pos() == origin
+    assert (window.width(), window.height()) == (270, 220)
+
+
+def test_cover_keeps_pixel_density_when_resized(qapp, qtbot, monkeypatch):
+    monkeypatch.setattr(qapp, "devicePixelRatio", lambda: 2.0)
+    cover = CoverLabel()
+    qtbot.addWidget(cover)
+    cover.resize(80, 80)
+    image = QImage(320, 320, QImage.Format.Format_RGB32)
+    image.fill(Qt.GlobalColor.red)
+    cover.show_img(image)
+    cover.resize(120, 120)
+    cover.drawer.maybe_update_pixmap()
+    pixmap = cover.drawer.get_pixmap()
+    assert pixmap.devicePixelRatio() == 2.0
+    assert pixmap.width() == 240
 
 
 def test_comment_list_view(qtbot):

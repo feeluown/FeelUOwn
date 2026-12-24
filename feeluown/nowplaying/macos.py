@@ -13,6 +13,9 @@ class MacosMixin:
     def update_song_metadata(self, meta):
         super().update_song_metadata(meta)
 
+        # Only the GUI application owns an image manager.
+        if not self._app.has_gui:
+            return
         artwork = meta.get('artwork', '')
         artwork_uid = meta.get('uri', artwork)
         self._update_artwork(artwork, artwork_uid)

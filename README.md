@@ -19,10 +19,11 @@ FeelUOwn 是一个稳定、用户友好以及高度可定制的音乐播放器�
   - 有各媒体资源平台的插件，充分且合理的利用全网免费资源（如 Youtube Music 等）
   - 基础功能完善，桌面歌词、资源智能替换、多音质选择、nowplaying 协议等
   - 核心模块有较好的测试覆盖、核心接口保持较好的向后兼容
-  - 大模型加持：AI 电台、自然语言转歌单等
+  - 可选的内置 AI 助手支持 AI 电台、自然语言转歌单等，默认关闭，可通过 `ENABLE_INTERNAL_AI_CLIENT` 启用
 - 可玩性强：
   - 提供基于 TCP 的交互控制协议
-  - 提供 MCP Server（实验性功能），可对播放器/资源能力进行程序化控制
+  - 通过 MCP 服务（实验性功能）让外部助手搜索歌曲、点播、暂停和切歌
+  - [FeelUOwn Skill](skills/feeluown/SKILL.md) 支持日常播放控制和[电台编排](skills/feeluown/references/radio.md)，关掉对话后仍可继续听
   - 基于文本的歌单，方便与朋友分享、设备之间同步
   - 支持基于 Python 的配置文件 `.fuorc`，类似 `.vimrc` 和 `.emacs`
 

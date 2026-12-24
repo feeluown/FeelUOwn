@@ -287,9 +287,9 @@ search-box-tooltip =
     直接输入文字可以进行过滤，按 Enter 可以搜索
     输入 >>> 前缀之后，可以执行 Python 代码
     输入 “==> 执迷不悔 | 王菲”，可以直接播放{ -track }
-    输入 “=== 下雨天听点啥？”，可以和 AI 互动
     输入 # 前缀之后，可以过滤表格内容
     输入 > 前缀可以执行 fuo 命令（未实现，欢迎 PR）
+search-box-ai-chat-hint = 输入 “=== 下雨天听点啥？”，可以和 AI 互动
 search-box-ai-chat-unavailable = AI 聊天功能不可用
 search-box-play-track = 尝试播放：{ $song }
 search-box-play-track-ill-formed = 你输入的内容需要符合格式：“{ -track }标题 | 歌手名”
@@ -444,6 +444,29 @@ ai-radio-preview-loading = 正在获取电台歌曲...
 ai-radio-preview-failed = AI 推荐歌曲失败...
 fm-candidate-badge = 候选
 
+# feeluown.gui.components.curated_radio
+radio-program-title = 电台节目
+radio-program-remaining = 还剩 { $count } 首
+radio-program-minutes = 约 { $minutes } 分钟
+radio-program-finite = 播完停止
+radio-program-last = 最后一首 · 播完停止
+radio-program-ended = 电台已结束
+radio-program-next = 下一首　{ $title } · { $artist }
+radio-program-stop = 结束电台
+radio-card-title = 桌面电台卡片
+radio-card-hide = 隐藏卡片，继续播放
+radio-card-live = 直播中
+radio-card-paused = 已暂停
+radio-card-loading = 加载中
+radio-card-like = 喜欢
+radio-card-dislike = 不想听
+radio-card-more = 多来点这种
+radio-card-saved = 已记录
+radio-card-like-hint = 标记为本次电台喜欢的歌曲，再点一次可撤销
+radio-card-dislike-hint = 记录这首歌不想听，并立即跳过
+radio-card-more-hint = 记录这首歌，供助手下次调台时参考。再点一次可撤销
+radio-card-next = 接下来
+
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------
 album-released-at = 专辑发行日期：{ $released }
@@ -513,10 +536,11 @@ collections-header-tooltip =
 
     手动编辑 fuo 文件即可编辑{ -track-collection }中的音乐资源，也可以在界面上拖拽来增删{ -track }。
 ai-configure-tooltip =
-    你需要安装 Python 三方库 openai，并且配置如下配置项，你就可以使用 AI 助手了
-    config.OPENAI_API_KEY = sk-xxx
-    config.OPENAI_API_BASEURL = http://xxx
-    config.OPENAI_API_MODEL = model name
+    请安装 feeluown[ai] 并在配置文件中设置
+    config.ENABLE_INTERNAL_AI_CLIENT = True
+    config.OPENAI_API_KEY = "sk-xxx"
+    config.OPENAI_API_BASEURL = "https://example.com/v1"
+    config.OPENAI_MODEL = "模型名称"
 
 collection-id = ID
 collection-title = 标题

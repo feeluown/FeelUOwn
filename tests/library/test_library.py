@@ -81,6 +81,16 @@ class MatchProvider(Provider):
 
 
 @pytest.mark.asyncio
+async def test_match_song_by_metadata_requires_title_artist_and_version():
+    library = Library()
+    library.register(MatchProvider())
+    match = await library.a_match_song_by_metadata(" song ", "ARTIST")
+    assert (match.source, match.identifier) == ("match", "matched")
+    assert await library.a_match_song_by_metadata("Song", "Cover artist") is None
+    assert await library.a_match_song_by_metadata("Song (Live)", "Artist") is None
+
+
+@pytest.mark.asyncio
 async def test_library_a_list_song_standby_v2(library):
     class GoodProvider(Provider):
         @property

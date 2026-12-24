@@ -14,6 +14,12 @@ def test_gui_app_initialize(qtbot, mocker, args, config, noharm):
     mocker.patch.object(app, 'about_to_exit')
     app.initialize()
 
+    assert app.ui.ai_chat_overlay is None
+    assert app.ui.left_panel.ai_btn is None
+    assert app.ui.playlist_overlay._ai_radio_btn is None
+    assert app.ui.playlist_overlay._ai_radio_config_view is None
+    assert "===" not in app.ui.magicbox.toolTip()
+
 
 def test_gui_app_settings_dialog_network_status_button_detects_proxy(
     qtbot, mocker, args, config, noharm

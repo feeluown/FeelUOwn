@@ -21,6 +21,7 @@ notify-on-track-changed-desc = Show desktop notification on { -track } change
 notify-duration-desc = Notification duration (ms)
 playback-crossfade-desc = Crossfade on play/pause
 playback-crossfade-duration-desc = Crossfade duration (ms)
+enable-internal-ai-client-desc = Enable the built-in AI assistant and AI radio using an API key
 openai-api-baseurl-desc = OpenAI API base URL
 openai-api-key-desc = OpenAI API key
 openai-model-desc = OpenAI model name

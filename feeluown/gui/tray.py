@@ -43,6 +43,12 @@ class Tray(QSystemTrayIcon):
         self._toggle_lyric_action = QAction(t("tray-desktop-lyrics"))
         self._toggle_lyric_action.setCheckable(True)
         self._toggle_lyric_action.setChecked(self._lyric_window.isVisible())
+        self._radio_card = app.ui.radio_card
+        self._toggle_radio_action = QAction(t("radio-card-title"))
+        self._toggle_radio_action.setCheckable(True)
+        self._toggle_radio_action.triggered.connect(self._radio_card.setVisible)
+        self._radio_card.visibility_changed.connect(self._toggle_radio_action.setChecked)
+        self._menu.aboutToShow.connect(self._update_radio_action)
         self._quit_action = QAction(QIcon.fromTheme("exit"), t("tray-quit-application"))
         # add toggle_app action for macOS, on other platforms, user
         # can click the tray icon to toggle_app
@@ -87,8 +93,14 @@ class Tray(QSystemTrayIcon):
         if self._toggle_app_action is not None:
             self._menu.addAction(self._toggle_app_action)
         self._menu.addAction(self._toggle_lyric_action)
+        self._menu.addAction(self._toggle_radio_action)
+        self._update_radio_action()
         self._menu.addAction(self._quit_action)
         self._status_action.setEnabled(False)
+
+    def _update_radio_action(self):
+        radio = self._app.fm.curated_radio
+        self._toggle_radio_action.setVisible(bool(radio and radio.active))
 
     def _on_activated(self, reason=QSystemTrayIcon.ActivationReason.Unknown):
         """
@@ -158,10 +170,11 @@ class Tray(QSystemTrayIcon):
         previous_state = self._application_state
         self._application_state = state
         if state == Qt.ApplicationState.ApplicationActive:
-            # On macOS, clicking the floating lyrics can activate the app.
+            # On macOS, clicking a floating window can activate the app.
             # Qt also emits ApplicationActive again for Dock reopen events.
             if IS_MACOS and (
-                previous_state == state or not self._lyric_window.isVisible()
+                previous_state == state
+                or not (self._lyric_window.isVisible() or self._radio_card.isVisible())
             ):
                 self._app.show()
                 self._app.activateWindow()

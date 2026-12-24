@@ -15,6 +15,16 @@ Key references:
 - `README.en.md`
 - `docs/source/index.rst`
 
+### Project lessons
+
+[LESSONS.md](LESSONS.md) collects lessons from bugs, fixes, and PR reviews.
+Before making or reviewing a change, check the relevant entries for mistakes
+to avoid and behavior to verify.
+
+When you learn something that applies to future changes, describe what to do
+next time and why. Include a dated example with a link to the issue, PR, or
+commit. If the lesson is already documented, add the example to that entry.
+
 ## 2) Repository Map (high signal)
 
 - `feeluown/`: application source
@@ -53,6 +63,8 @@ Notes:
 - Integration tests run with `QT_QPA_PLATFORM=offscreen`.
 - Before commit/push for PR updates, run full `uv run make test` and record
   result summary in the PR thread.
+- For AI-authored PRs, write a concise description in both Chinese and English
+  in the same PR body. Keep both versions in sync when updating the PR.
 
 ## 4) Coding and Contribution Style
 
