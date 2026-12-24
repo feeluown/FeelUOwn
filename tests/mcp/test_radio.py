@@ -122,10 +122,34 @@ async def test_search_concurrency_and_order(app, mocker):
     ]
 
 
+def test_pause_and_resume_preserve_curated_program(app, song1, mocker):
+    mocker.patch.object(mcpserver, "nowplaying", return_value=None)
+    app.fm.start_curated([(song1, "intro")])
+    program = radio_get_state()
+    assert mcpserver.player_status()["fm_active"] is True
+
+    mcpserver.player_pause()
+    app.player.pause.assert_called_once_with()
+    assert radio_get_state() == program
+    mcpserver.player_play()
+    app.player.resume.assert_called_once_with()
+    assert radio_get_state() == program
+
+
+def test_ordinary_queue_append_leaves_radio(app, song1, song2):
+    app.fm.start_curated([(song1, "intro")])
+    assert mcpserver.playlist_add_model_json(serialize("python", song2))
+    assert not app.fm.is_active
+    assert radio_get_state()["status"] == "idle"
+    assert app.playlist.list()[-1] == song2
+
+
 @pytest.mark.asyncio
 async def test_program_commands_cannot_steer_or_stop_provider_radio(app, song1, mocker):
+    mocker.patch.object(mcpserver, "nowplaying", return_value=None)
     app.fm.activate(mocker.Mock(), reset=False)
     assert app.fm.candidates.replace([song1])
+    assert mcpserver.player_status()["fm_active"] is True
     state = radio_get_state()
     assert state["status"] == "idle"
     assert app.fm.is_active and app.fm.curated_radio is None

@@ -1,24 +1,23 @@
----
-name: feeluown-radio
-description: Curate, start, adjust, or end a finite radio program in FeelUOwn using its MCP tools. Use for requests such as “给我开个电台”, “接着播”, “按刚才第二首的感觉调台”, “结束电台”, or questions about the current program and its listening history.
----
+# Curated radio in FeelUOwn
 
-# FeelUOwn radio
+Use `radio_get_state` and `radio_apply` to plan a finite program that keeps
+playing after the conversation closes. A provider's personal radio can be
+playing while the curated program status is `idle`. Only an `active` curated
+program accepts `steer` or `stop`.
 
-Use the connected FeelUOwn server's `radio_get_state` and `radio_apply` tools.
-If the user only wants recommendations, suggest tracks in chat without changing
-playback. If the tools are unavailable, explain that playback needs a connection
-to the player's MCP server.
-
-## Read before changing playback
+## Read the program
 
 Call `radio_get_state()` for the current song, program status, intent, upcoming
-tracks, recent events and `state_version`. Pass that exact value as
-`expected_version`. A new conversation can continue an active program this way.
+tracks, recent events and `state_version`. A new conversation can continue an
+active program this way. For a question about listening history, just read
+the state. For a change, pass that exact version as `expected_version`.
 
 - For “the second song I heard”, look for a `played` event with `number` 2.
   The song already playing at the start is excluded. Only the last 50 events
   are retained. Ask for a clue if the relevant event is missing.
+- If the user wants to adjust a program and none is active, explain that
+  starting a new program will replace the upcoming queue. Start only if
+  the user wants that change.
 - Respect explicit removals. A skip or playback failure alone does not establish
   a dislike. Use only context relevant to the request. Keep private chat details
   out of the user-visible title, intent and reasons.
@@ -49,9 +48,14 @@ and call `radio_apply`.
 ```
 
 - Use `steer` only for an active program. Send the entire desired upcoming
-  sequence, including tracks to keep. Omit title or intent to preserve it.
+  sequence, including tracks to keep. To append a track, keep the existing
+  `upcoming` entries in order and add the new track at the end. Preserve exact
+  recordings by matching their `source` and `identifier` to complete models
+  from `playlist_list_tracks()`. Keep each track's reason. Omit `title` or
+  `intent` to keep its current value.
 - Use `stop` with the version and no tracks to end playback and discard the
-  remaining program tracks.
+  remaining program tracks. Listening history remains readable after the end.
+  Use `player_pause()` for a temporary pause.
 - On `CONFLICT`, read again and reconsider the user's latest action. Never
   replay a stale write automatically. On `SESSION_INACTIVE`, leave the new
   queue alone. Avoid using playlist tools to bypass these checks.

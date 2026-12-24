@@ -6,12 +6,13 @@ import pytest
 
 import feeluown.mcpserver as mcpserver
 from feeluown.player import PlaybackMode, State
-from feeluown.library import SearchType, Collection, CollectionType
+from feeluown.library import SearchType, Collection, CollectionType, SimpleSearchResult
 
 
 @pytest.fixture
 def app():
     app = MagicMock()
+    app.fm.is_active = False
     app.player.state = State.playing
     app.player.position = 12.5
     app.player.duration = 200
@@ -295,6 +296,7 @@ def test_player_status(mocker, app):
     assert payload["duration"] == 200
     assert payload["volume"] == 80
     assert payload["playback_mode"] == "loop"
+    assert payload["fm_active"] is False
     assert payload["nowplaying"]["uri"] == "fuo://fake/songs/1"
 
 
@@ -390,6 +392,15 @@ def test_run_mcp_server_sets_host_port(mocker):
         mock_run.assert_called_once_with()
 
 
+@pytest.mark.asyncio
+async def test_provider_and_queue_lists_are_discoverable_as_tools_and_resources():
+    tools = {tool.name for tool in await mcpserver.mcp.list_tools()}
+    resources = {str(item.uri) for item in await mcpserver.mcp.list_resources()}
+
+    assert {"library_list_providers", "playlist_list_tracks"} <= tools
+    assert {"fuo://library/providers", "fuo://player/playlist"} <= resources
+
+
 def test_library_providers(mocker, app):
     provider = FakeProvider()
     app.library.list.return_value = [provider]
@@ -427,6 +438,37 @@ def test_provider_search(mocker, app):
         {"type": "song", "source": "fake", "result": {"songs": ["a"]}}
     ]
     provider.search.assert_called_once_with(keyword="hello", type_=SearchType.so)
+
+
+def test_search_by_multiple_types_with_spaces(mocker, app):
+    mocker.patch("feeluown.mcpserver.get_app", return_value=app)
+    provider = app.library.get.return_value
+    provider.identifier = "fake"
+    mocker.patch("feeluown.mcpserver.serialize", return_value={})
+
+    results = mcpserver.provider_search("fake", "hello", type_in="song, artist")
+
+    assert [item["type"] for item in results] == ["song", "artist"]
+    assert provider.search.call_args_list == [
+        mocker.call(keyword="hello", type_=SearchType.so),
+        mocker.call(keyword="hello", type_=SearchType.ar),
+    ]
+    assert mcpserver.provider_search("fake", "hello", type_in="unknown") is None
+
+
+def test_play_selected_search_result_directly(mocker, app, song, song1):
+    mocker.patch("feeluown.mcpserver.get_app", return_value=app)
+    provider = app.library.get.return_value
+    provider.identifier = "fake"
+    provider.search.return_value = SimpleSearchResult(q="demo", songs=[song, song1])
+
+    results = mcpserver.provider_search("fake", "demo")
+    app.playlist.play_model.assert_not_called()
+    selected = results[0]["result"]["songs"][1]
+    assert mcpserver.playlist_play_model_json(selected)
+    app.playlist.play_model.assert_called_once_with(song1)
+    app.playlist.add.assert_not_called()
+    app.playlist.clear.assert_not_called()
 
 
 @pytest.mark.parametrize(

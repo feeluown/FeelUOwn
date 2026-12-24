@@ -98,8 +98,8 @@ MPV_AUDIO_DEVICE            ``str``    ``auto``       MPV 播放设备
 .. autofunction:: feeluown.app.config.create_config
 
 
-用外部助手编排电台
------------------------
+用外部助手控制播放和编排电台
+------------------------------------
 
 安装 FeelUOwn 的 ``mcpserver`` 可选依赖，并在 ``~/.fuorc`` 中开启服务。
 这条路径无需配置内置 AI 助手。保留默认的本机监听设置即可::
@@ -109,10 +109,19 @@ MPV_AUDIO_DEVICE            ``str``    ``auto``       MPV 播放设备
 
 重启 FeelUOwn，使用支持 Streamable HTTP 且能访问本机的 MCP 客户端连接
 ``http://127.0.0.1:23335/mcp`` 。只连接信任的客户端，服务也提供播放器控制和曲库访问工具。
-可以将 `电台操作说明 <https://github.com/feeluown/FeelUOwn/blob/master/skills/feeluown-radio/SKILL.md>`_
-交给助手，或在支持 Skill 的客户端中加载该目录。
 
-试着说「这首别切，接着放五首适合坐夜车的歌」。助手先用 ``radio_get_state`` 读取状态，
+连接后就能搜索和控制播放，无需安装 Skill。可以在同一次对话里试试下面几个操作。
+
+1. 「搜一下王菲的《梦中人》。」助手只展示搜索结果。
+2. 「播放第一首。」助手点播刚才列出的第一首歌。
+3. 「暂停一下。」然后说「接着播」，从刚才的位置继续听。
+
+如果客户端支持 Skill，可以加载完整的
+`skills/feeluown 目录 <https://github.com/feeluown/FeelUOwn/tree/master/skills/feeluown>`_ 。
+入口文件 ``SKILL.md`` 说明如何搜索、点播和管理队列。编排电台时，助手再按需读取
+``references/radio.md`` 。
+
+试着说「这首别切，接着排五首适合坐夜车的歌」。助手先用 ``radio_get_state`` 读取状态，
 再用 ``radio_apply`` 提交节目。关掉对话后，播放器会按顺序播完并停止。
 另一个已连接的对话也能读取本次电台最近的 50 条记录，按实际听过的歌调整后续安排。
 
