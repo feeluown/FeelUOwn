@@ -4,12 +4,13 @@ import logging
 import sys
 from html import escape
 
-from PyQt6.QtCore import QByteArray, Qt, pyqtSignal
+from PyQt6.QtCore import QByteArray, QSize, Qt, pyqtSignal
 from PyQt6.QtGui import (
-    QColor, QImage, QLinearGradient, QPainter, QTextLayout, QTextOption,
+    QColor, QImage, QKeySequence, QLinearGradient, QPainter, QShortcut, QTextLayout,
+    QTextOption,
 )
 from PyQt6.QtWidgets import (
-    QHBoxLayout, QLabel, QLayout, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
+    QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 from requests.exceptions import RequestException
 
@@ -19,11 +20,15 @@ from feeluown.gui.theme import DARK, MacOSDark
 from feeluown.gui.widgets.cover_label import CoverLabel
 from feeluown.gui.widgets.frameless import ResizableFramelessContainer
 from feeluown.gui.widgets.labels import ElidedLineLabel
+from feeluown.gui.widgets.size_grip import CornerSizeGrip
 from feeluown.i18n import t
 from feeluown.library import reverse
 from feeluown.player import State
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_SIZE = QSize(344, 344)
+ZOOM_STEP = 28
 
 
 def _record_cover():
@@ -65,33 +70,32 @@ def _set_line(label, text):
     label.setToolTip(f"<qt>{escape(text)}</qt>" if text else "")
 
 
-def _wrap_reason(label, reason):
+class _ReasonLabel(ElidedLineLabel):
     """Keep up to three complete lines alongside the artwork."""
-    text = " ".join(reason.split())
-    layout = QTextLayout(text, label.font())
-    option = QTextOption()
-    option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
-    layout.setTextOption(option)
-    # QTextLine offsets count UTF-16 code units, including surrogate pairs.
-    remaining = text.encode("utf-16-le")
-    lines = []
-    layout.beginLayout()
-    for _ in range(2):
-        line = layout.createLine()
-        if not line.isValid():
-            break
-        line.setLineWidth(label.width() - 1)
-        end = line.textLength() * 2
-        lines.append(remaining[:end].decode("utf-16-le").strip())
-        remaining = remaining[end:]
-    layout.endLayout()
-    if remaining:
-        lines.append(label.fontMetrics().elidedText(
-            remaining.decode("utf-16-le"), Qt.TextElideMode.ElideRight, label.width(),
-        ))
-    label.setText("\n".join(lines))
-    label.setToolTip(f"<qt>{escape(reason)}</qt>" if reason else "")
-    label.setVisible(bool(reason))
+
+    def _auto_adjust_text(self):
+        layout = QTextLayout(self._src_text, self.font())
+        option = QTextOption()
+        option.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        layout.setTextOption(option)
+        # QTextLine offsets count UTF-16 code units, including surrogate pairs.
+        remaining = self._src_text.encode("utf-16-le")
+        lines = []
+        layout.beginLayout()
+        for _ in range(2):
+            line = layout.createLine()
+            if not line.isValid():
+                break
+            line.setLineWidth(self.width() - 1)
+            end = line.textLength() * 2
+            lines.append(remaining[:end].decode("utf-16-le").strip())
+            remaining = remaining[end:]
+        layout.endLayout()
+        if remaining:
+            lines.append(self.fontMetrics().elidedText(
+                remaining.decode("utf-16-le"), Qt.TextElideMode.ElideRight, self.width(),
+            ))
+        self.setText("\n".join(lines))
 
 
 class DesktopRadioCard(ResizableFramelessContainer):
@@ -108,7 +112,7 @@ class DesktopRadioCard(ResizableFramelessContainer):
         self._cover = CoverLabel(radius=12)
         self._song_title = _line("song")
         self._artist = _line("secondary")
-        self._reason = QLabel()
+        self._reason = _ReasonLabel()
         self._buttons = {}
         self._next = QLabel()
         self._rows = []
@@ -116,6 +120,8 @@ class DesktopRadioCard(ResizableFramelessContainer):
             self.setWindowFlag(Qt.WindowType.Tool)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.setWindowTitle(t("radio-card-title"))
+        self.setMinimumSize(284, 288)
+        self.resize(DEFAULT_SIZE)
         self._setup_ui()
         self._setup_style(app.theme_mgr.theme)
         app.theme_mgr.theme_changed.connect(
@@ -126,25 +132,28 @@ class DesktopRadioCard(ResizableFramelessContainer):
         app.player.state_changed.connect(self._refresh, aioqueue=True)
 
     def dump_state(self):
-        return {"geometry": bytes(self.saveGeometry().toBase64()).decode("ascii")}
+        return {"window_geometry": bytes(self.saveGeometry().toBase64()).decode("ascii")}
 
     def apply_state(self, state):
-        if state.get("geometry"):
-            data = QByteArray.fromBase64(state["geometry"].encode("ascii"))
+        geometry = state.get("window_geometry") or state.get("geometry")
+        if geometry:
+            data = QByteArray.fromBase64(geometry.encode("ascii"))
             self.restoreGeometry(data)
+            # Older cards saved a fixed, content-dependent size. Keep only
+            # their position so the compact default also applies on upgrade.
+            if "window_geometry" not in state:
+                self.resize(DEFAULT_SIZE)
 
     def _setup_ui(self):
         body = QWidget()
         body.setObjectName("radioCard")
-        body.setFixedWidth(408)
         self.attach_widget(body)
-        self._layout.setSizeConstraint(QLayout.SizeConstraint.SetFixedSize)
         layout = QVBoxLayout(body)
-        layout.setContentsMargins(22, 18, 22, 18)
+        layout.setContentsMargins(16, 12, 16, 14)
         layout.setSpacing(0)
 
         header = QHBoxLayout()
-        header.setSpacing(10)
+        header.setSpacing(8)
         self._title = _line("program")
         self._title.setCursor(Qt.CursorShape.SizeAllCursor)
         self._status = QLabel()
@@ -159,24 +168,33 @@ class DesktopRadioCard(ResizableFramelessContainer):
         header.addWidget(self._status)
         header.addWidget(close)
         layout.addLayout(header)
-        layout.addSpacing(5)
+        layout.addSpacing(3)
         self._intent = _line("secondary")
         layout.addWidget(self._intent)
-        layout.addSpacing(18)
-        layout.addLayout(self._current_song_layout())
-        layout.addSpacing(18)
+        layout.addSpacing(6)
+        layout.addLayout(self._current_song_layout(), 4)
+        layout.addSpacing(6)
         layout.addLayout(self._feedback_buttons())
-        layout.addSpacing(18)
+        layout.addSpacing(9)
         self._setup_upcoming(layout)
+        self._grip = CornerSizeGrip(self)
+        self._grip.setFixedSize(18, 18)
+        for key, step in (("Ctrl++", 1), ("Ctrl+=", 1), ("Ctrl+-", -1)):
+            QShortcut(QKeySequence(key), self).activated.connect(
+                lambda step=step: self._zoom(step)
+            )
+        QShortcut(QKeySequence("Ctrl+0"), self).activated.connect(
+            lambda: self.resize(DEFAULT_SIZE)
+        )
 
     def _current_song_layout(self):
         current = QHBoxLayout()
-        current.setSpacing(16)
-        self._cover.setFixedSize(116, 116)
+        current.setSpacing(12)
+        self._cover.setFixedSize(96, 96)
         self._cover.show_img(self._placeholder)
         current.addWidget(self._cover)
         info = QVBoxLayout()
-        info.setSpacing(4)
+        info.setSpacing(2)
         self._reason.setObjectName("reason")
         self._reason.setTextFormat(Qt.TextFormat.PlainText)
         self._reason.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
@@ -184,7 +202,7 @@ class DesktopRadioCard(ResizableFramelessContainer):
         info.addStretch()
         info.addWidget(self._song_title)
         info.addWidget(self._artist)
-        info.addSpacing(6)
+        info.addSpacing(3)
         info.addWidget(self._reason)
         info.addStretch()
         current.addLayout(info, 1)
@@ -198,10 +216,8 @@ class DesktopRadioCard(ResizableFramelessContainer):
             line = QHBoxLayout(row)
             line.setContentsMargins(0, 0, 0, 0)
             line.setSpacing(10)
-            row.setFixedHeight(30)
             number = QLabel(f"{index + 1:02}")
             number.setObjectName("number")
-            number.setFixedWidth(17)
             title = _line("upcoming")
             artist = _line("secondary")
             artist.setAlignment(
@@ -210,12 +226,12 @@ class DesktopRadioCard(ResizableFramelessContainer):
             line.addWidget(number)
             line.addWidget(title, 2)
             line.addWidget(artist, 1)
-            layout.addWidget(row)
+            layout.addWidget(row, 1)
             self._rows.append((row, title, artist))
 
     def _feedback_buttons(self):
         actions = QHBoxLayout()
-        actions.setSpacing(8)
+        actions.setSpacing(6)
         for kind, icon, key, width in (
             ("liked", "♡", "like", 5),
             ("disliked", "⊘", "dislike", 6),
@@ -226,7 +242,6 @@ class DesktopRadioCard(ResizableFramelessContainer):
             button.setAccessibleName(label)
             button.setToolTip(t(f"radio-card-{key}-hint"))
             button.setCheckable(kind != "disliked")
-            button.setFixedHeight(36)
             button.clicked.connect(
                 lambda checked, kind=kind: self._give_feedback(kind, checked)
             )
@@ -264,7 +279,8 @@ class DesktopRadioCard(ResizableFramelessContainer):
         _set_line(self._song_title, song.title if song else t("radio-card-loading"))
         _set_line(self._artist, song.artists_name if song else "")
         reason = radio.reason_for(song) if song else ""
-        _wrap_reason(self._reason, reason)
+        _set_line(self._reason, reason)
+        self._reason.setVisible(bool(reason))
         self._update_cover(song)
 
         for kind, button in self._buttons.items():
@@ -314,37 +330,60 @@ class DesktopRadioCard(ResizableFramelessContainer):
                 self._cover.show_img(image)
 
     def _setup_style(self, theme):
+        size = self._text_size(self.size())
+        for button in self._buttons.values():
+            button.setFixedHeight(round(size * 2.5))
+        for row, _, _ in self._rows:
+            row.setMinimumHeight(size * 2 - 3)
         if theme in (DARK, MacOSDark):
-            bg, tint, fg, secondary = "#191922", "#34283b", "#faf9ff", "#b8b4c7"
+            bg, fg, secondary = "#161616", "#fafafa", "#b5b5b5"
             accent, line, hover = "#ffaca6", "#28ffffff", "#18ffffff"
         else:
-            bg, tint, fg, secondary = "#fcfbff", "#f9e8e6", "#231f33", "#6d687e"
-            accent, line, hover = "#af3945", "#24231f33", "#10231f33"
+            bg, fg, secondary = "#ffffff", "#1c1c1c", "#666666"
+            accent, line, hover = "#af3945", "#26000000", "#10000000"
         self.setStyleSheet(f"""
             QWidget#radioCard {{
-                background: qlineargradient(x1:1, y1:0, x2:0.7, y2:1,
-                    stop:0 {tint}, stop:0.65 {bg});
-                border: 1px solid {line}; border-radius: 20px;
+                background: {bg}; border: 1px solid {line}; border-radius: 16px;
             }}
             QLabel, QPushButton {{
-                color: {fg}; background: transparent; font-size: 13px;
+                color: {fg}; background: transparent; font-size: {size}px;
             }}
-            QLabel#program {{ font-size: 21px; font-weight: bold; }}
-            QLabel#song {{ font-size: 18px; font-weight: bold; }}
-            QLabel#secondary {{ color: {secondary}; }}
-            QLabel#reason {{ font-size: 14px; }}
-            QLabel#status {{ color: {accent}; font-size: 12px; font-weight: bold; }}
-            QLabel#next {{ border-top: 1px solid {line}; padding: 13px 0 6px;
-                           font-size: 14px; font-weight: bold; }}
-            QLabel#number {{ color: {accent}; font-size: 12px; }}
-            QLabel#upcoming {{ font-size: 14px; }}
-            QPushButton {{ border: 1px solid {line}; border-radius: 10px; }}
-            QPushButton#close {{ border: none; font-size: 20px; color: {secondary}; }}
+            QLabel#program {{ font-size: {size + 6}px; font-weight: bold; }}
+            QLabel#song {{ font-size: {size + 4}px; font-weight: bold; }}
+            QLabel#secondary, QSizeGrip {{ color: {secondary}; }}
+            QLabel#reason, QLabel#upcoming {{ font-size: {size + 1}px; }}
+            QLabel#status {{ color: {accent}; font-weight: bold; }}
+            QLabel#next {{ border-top: 1px solid {line}; padding: 9px 0 4px;
+                           font-size: {size + 1}px; font-weight: bold; }}
+            QLabel#number {{ color: {secondary}; min-width: {size + 4}px; }}
+            QPushButton {{
+                border: 1px solid {line}; border-radius: 8px; padding: 0 4px;
+            }}
+            QPushButton#close {{
+                border: none; font-size: 20px; color: {secondary}; padding: 0;
+            }}
             QPushButton:hover, QPushButton:focus {{ background: {hover}; }}
             QPushButton:checked {{ color: {accent}; border-color: {accent}; }}
             QPushButton:pressed {{ background: {line}; }}
             QPushButton:disabled {{ color: {secondary}; }}
         """)
+
+    @staticmethod
+    def _text_size(size):
+        return max(11, min(size.width(), size.height()) // ZOOM_STEP)
+
+    def _zoom(self, step):
+        delta = step * ZOOM_STEP
+        self.resize(self.size() + QSize(delta, delta))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        self._grip.move(self.width() - 24, self.height() - 24)
+        side = round(min(self.width() * 0.32, self.height() * 0.28))
+        self._cover.setFixedSize(side, side)
+        # Only repolish the card when its font size changes during a drag.
+        if self._text_size(e.size()) != self._text_size(e.oldSize()):
+            self._setup_style(self._app.theme_mgr.theme)
 
     def showEvent(self, event):
         super().showEvent(event)
