@@ -76,6 +76,7 @@ ENABLE_WEB_SERVER                ``bool``    ``False``      开启 WEB 服务
 WEB_PORT                         ``int``     ``23332``      WEB 服务端口
 ENABLE_MCP_SERVER                ``bool``    ``False``      开启 MCP 服务
 MCP_PORT                         ``int``     ``23335``      MCP 服务端口
+ENABLE_INTERNAL_AI_CLIENT        ``bool``    ``False``      启用内置 AI 助手和 AI 电台
 ENABLE_NEW_HOMEPAGE              ``bool``    ``False``      开启新版主页
 ENABLE_MV_AS_STANDBY             ``bool``    ``True``       使用 MV 作为歌曲资源
 PLAYBACK_CROSSFADE               ``bool``    ``False``      开启淡入淡出
@@ -119,22 +120,22 @@ MPV_AUDIO_DEVICE            ``str``    ``auto``       MPV 播放设备
 否则从它的下一首接着播。原队列只暂存在内存中，退出应用、清空队列或切换到其他电台会丢弃它。
 
 
-AI 助手配置
---------------
+内置 AI 助手配置
+------------------
 
-要使用 AI 助手，你需要首先做两件事
+内置 AI 助手和 AI 电台默认关闭。即使已配置 API Key，FeelUOwn 也会跳过内置客户端的
+初始化，隐藏侧栏、首页、播放队列和设置中的相关入口。通过 MCP 使用外部助手不受影响。
 
-1. 确保已经安装了 OpenAI 的 Python 包
-2. 并且自己有 OpenAI/DeepSeek/Kimi/豆包/智谱AI 等大模型平台（任意一个）的 的 API Key
+如果之前已经配置好内置助手，在 ``~/.fuorc`` 中添加以下配置并重启 FeelUOwn 即可恢复::
 
-安装 OpenAI 的 Python 包比较简单，如果你是使用 pipx 安装的，你可以运行::
+    config.ENABLE_INTERNAL_AI_CLIENT = True
 
-    pipx inject feeluown openai
+首次使用时，请安装 FeelUOwn 的 ``ai`` 可选依赖，并准备好兼容 OpenAI 接口的 API Key。
+如果是通过 pipx 安装的 FeelUOwn，可以这样补装依赖::
 
-如果你使用的是 Linux 系统包管理器，你只需要在系统环境中安装 openai 包即可。
+    pipx inject feeluown 'langchain[openai]>=1.0'
 
-获取 API Key 的方法需要参考各个 AI 平台方的文档。以 DeepSeek 为例，你需要在 DeepSeek
-“API 开放平台”注册并申请一个 API KEY。然后在 ``~/.furoc`` 中进行如下配置。
+以 DeepSeek 为例，启用开关后，还需在 ``~/.fuorc`` 中配置以下三项。
 
 .. code:: python
 

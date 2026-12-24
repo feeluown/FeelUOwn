@@ -281,6 +281,7 @@ def test_show_bitrate(qtbot, app_mock):
 
 
 def test_playlist_overlay(qtbot, app_mock):
+    app_mock.config.ENABLE_INTERNAL_AI_CLIENT = True
     app_mock.playlist.playback_mode = PlaybackMode.one_loop
     app_mock.playlist.list.return_value = []
     app_mock.ai = None
@@ -293,6 +294,7 @@ def test_playlist_overlay(qtbot, app_mock):
 
 
 def test_playlist_overlay_enter_ai_radio(qtbot, app_mock, mocker):
+    app_mock.config.ENABLE_INTERNAL_AI_CLIENT = True
     app_mock.playlist.playback_mode = PlaybackMode.one_loop
     app_mock.playlist.mode = PlaylistMode.normal
     app_mock.ai = FakeAI()
@@ -302,7 +304,7 @@ def test_playlist_overlay_enter_ai_radio(qtbot, app_mock, mocker):
     w = PlaylistOverlay(app_mock)
     qtbot.addWidget(w)
 
-    w.enter_ai_radio()
+    w._ai_radio_btn.click()
 
     assert app_mock.ai.radio is not None
     assert app_mock.ai.activate_radio_calls == [True]

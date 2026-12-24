@@ -16,7 +16,6 @@ from PyQt6.QtGui import (
 from feeluown.i18n import t
 from feeluown.player import PlaybackMode, SongsRadio
 from feeluown.gui.helpers import fetch_cover_wrapper, esc_hide_widget
-from feeluown.gui.components.ai_radio_config import AIRadioConfigView
 from feeluown.gui.components.radio_program import RadioProgramView
 from feeluown.gui.components.player_playlist import (
     PlayerPlaylistView,
@@ -58,20 +57,19 @@ class PlaylistOverlay(QWidget):
         self._playback_mode_switch = PlaybackModeSwitch(app)
         self._goto_current_song_btn = TextButton(t("jump-to-playing-track"))
         self._songs_radio_btn = TextButton(t("song-radio-mode"))
-        self._ai_radio_btn = TextButton(t("ai-radio-title"))
+        self._ai_radio_btn = None
+        self._ai_radio_config_view = None
         # Please update the list when you add new buttons.
         self._btns = [
             self._clear_playlist_btn,
             self._playback_mode_switch,
             self._goto_current_song_btn,
             self._songs_radio_btn,
-            self._ai_radio_btn,
         ]
         self._stacked_layout = QStackedLayout()
         self._shadow_width = 15
         self._view_options = dict(row_height=60, no_scroll_v=False)
         self._player_playlist_view = PlayerPlaylistView(self._app, **self._view_options)
-        self._ai_radio_config_view = AIRadioConfigView(self._app, self)
         self._program_view = RadioProgramView(app.fm.program, self)
         app.fm.program.changed.connect(self._update_program, aioqueue=True)
 
@@ -82,15 +80,6 @@ class PlaylistOverlay(QWidget):
         self._clear_playlist_btn.clicked.connect(self._app.playlist.clear)
         self._goto_current_song_btn.clicked.connect(self.goto_current_song)
         self._songs_radio_btn.clicked.connect(self.enter_songs_radio)
-        self._ai_radio_btn.clicked.connect(self.enter_ai_radio)
-        if self._app.ai is None:
-            self._ai_radio_btn.setDisabled(True)
-            self._ai_radio_btn.setToolTip(t("ai-configure-tooltip"))
-        else:
-            self._ai_radio_btn.setToolTip(t("ai-radio-activate-tooltip"))
-        self._app.playlist.mode_changed.connect(
-            self._update_ai_radio_config_visibility
-        )
         esc_hide_widget(self)
         q_app = QApplication.instance()
         assert q_app is not None  # make type checker happy.
@@ -121,15 +110,34 @@ class PlaylistOverlay(QWidget):
         self._layout.addLayout(self._btn_layout2)
         self._layout.addWidget(self._program_view)
         self._layout.addLayout(self._stacked_layout)
-        self._layout.addWidget(self._ai_radio_config_view)
 
         self._btn_layout.addWidget(self._clear_playlist_btn)
         self._btn_layout.addWidget(self._playback_mode_switch)
         self._btn_layout.addWidget(self._goto_current_song_btn)
         self._btn_layout2.addWidget(self._songs_radio_btn)
-        self._btn_layout2.addWidget(self._ai_radio_btn)
+        if self._app.config.ENABLE_INTERNAL_AI_CLIENT:
+            self._setup_internal_ai_radio()
         self._btn_layout.addStretch(0)
         self._btn_layout2.addStretch(0)
+
+    def _setup_internal_ai_radio(self):
+        self._ai_radio_btn = TextButton(t("ai-radio-title"))
+        self._btns.append(self._ai_radio_btn)
+        self._btn_layout2.addWidget(self._ai_radio_btn)
+        if self._app.ai is None:
+            self._ai_radio_btn.setDisabled(True)
+            self._ai_radio_btn.setToolTip(t("ai-configure-tooltip"))
+            return
+
+        from feeluown.gui.components.ai_radio_config import AIRadioConfigView
+
+        self._ai_radio_btn.clicked.connect(self.enter_ai_radio)
+        self._ai_radio_btn.setToolTip(t("ai-radio-activate-tooltip"))
+        self._ai_radio_config_view = AIRadioConfigView(self._app, self)
+        self._layout.addWidget(self._ai_radio_config_view)
+        self._app.playlist.mode_changed.connect(
+            self._update_ai_radio_config_visibility
+        )
 
     def on_focus_changed(self, _, new):
         """
@@ -162,10 +170,9 @@ class PlaylistOverlay(QWidget):
         self._show_ai_chat_overlay()
 
     def _update_ai_radio_config_visibility(self, *_):
-        radio_active = (
-            self._app.ai is not None
-            and self._app.ai.get_active_radio() is not None
-        )
+        if self._ai_radio_config_view is None:
+            return
+        radio_active = self._app.ai.get_active_radio() is not None
         self._ai_radio_config_view.set_visible(
             radio_active and self._tabbar.currentIndex() == 0
         )

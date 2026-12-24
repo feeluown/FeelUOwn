@@ -65,26 +65,17 @@ class App:
         self.task_mgr = TaskManager(self)
         # Library.
         self.library = Library(
-            config.PROVIDERS_STANDBY, config.ENABLE_AI_STANDBY_MATCHER
+            config.PROVIDERS_STANDBY,
+            enable_ai_standby_matcher=(
+                config.ENABLE_INTERNAL_AI_CLIENT and config.ENABLE_AI_STANDBY_MATCHER
+            ),
         )
         self.coll_mgr = CollectionManager(self)
         self.ai = None
         self.language_code = rfc1766_langcode()
 
-        try:
-            from feeluown.ai import AI
-        except ImportError as e:
-            logger.warning(f"AI is not available, err: {e}")
-        else:
-            if (
-                config.OPENAI_API_BASEURL
-                and config.OPENAI_API_KEY
-                and config.OPENAI_MODEL
-            ):
-                self.ai = AI(self)
-                self.library.setup_ai(self.ai)
-            else:
-                logger.warning("AI is not available, no valid settings")
+        if config.ENABLE_INTERNAL_AI_CLIENT:
+            self._setup_internal_ai_client()
 
         if config.ENABLE_YTDL_AS_MEDIA_PROVIDER:
             try:
@@ -121,6 +112,21 @@ class App:
         self.player.set_playlist(self.playlist)
 
         self.about_to_shutdown.connect(lambda _: self.dump_and_save_state(), weak=False)
+
+    def _setup_internal_ai_client(self):
+        config = self.config
+        if not (
+            config.OPENAI_API_BASEURL and config.OPENAI_API_KEY and config.OPENAI_MODEL
+        ):
+            logger.warning("AI is not available, no valid settings")
+            return
+        try:
+            from feeluown.ai import AI
+        except ImportError as e:
+            logger.warning(f"AI is not available, err: {e}")
+            return
+        self.ai = AI(self)
+        self.library.setup_ai(self.ai)
 
     def initialize(self):
         self.coll_mgr.scan()

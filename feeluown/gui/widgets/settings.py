@@ -163,8 +163,9 @@ class SettingsDialog(QDialog):
         self._layout = QVBoxLayout(self)
         self._layout.addWidget(MidHeader(t("search-providers")))
         self._layout.addWidget(toolbar)
-        self._layout.addWidget(MidHeader(t("ai-radio-prompt")))
-        self._layout.addWidget(AISettings(self._app))
+        if self._app.config.ENABLE_INTERNAL_AI_CLIENT:
+            self._layout.addWidget(MidHeader(t("ai-radio-prompt")))
+            self._layout.addWidget(AISettings(self._app))
         self._layout.addWidget(MidHeader(t("network")))
         network_settings = NetworkSettings()
         self.network_status_button = network_settings.network_status_button

@@ -314,9 +314,9 @@ search-box-tooltip =
     Type text directly to filter, press Enter to search
         Input >>> prefix to execute Python code
         Input "==> Playing Without Regret | Faye Wong" to play a { -track } directly
-        Input "=== What to listen on a rainy day?" to interact with AI
         Input # prefix to filter table content
         Input > prefix to execute fuo command (not implemented, PR welcome)
+search-box-ai-chat-hint = Type "=== What should I listen to on a rainy day?" to chat with AI
 search-box-ai-chat-unavailable = AI chat is unavailable
 search-box-play-track = Try to play: { $song }
 search-box-play-track-ill-formed = Your input must follow the format: "{ -track } title | Artist name"
@@ -532,11 +532,11 @@ collections-header-tooltip =
     You can manually edit the .fuo file to edit the music resources in the { -track-collection },
     or drag and drop { -track }s in the interface to add or remove them.
 ai-configure-tooltip =
-    You need to install the Python third-party library openai,
-    and configure the following settings to use the AI assistant
-    config.OPENAI_API_KEY = sk-xxx
-    config.OPENAI_API_BASEURL = http://xxx
-    config.OPENAI_API_MODEL = model name
+    Install feeluown[ai] and configure the built-in AI assistant
+    config.ENABLE_INTERNAL_AI_CLIENT = True
+    config.OPENAI_API_KEY = "sk-xxx"
+    config.OPENAI_API_BASEURL = "https://example.com/v1"
+    config.OPENAI_MODEL = "model name"
 
 collection-id = ID
 collection-title = Title

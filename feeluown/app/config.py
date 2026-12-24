@@ -187,6 +187,12 @@ def create_config() -> Config:
         desc=t("playback-crossfade-desc"),
     )
     config.deffield(
+        "ENABLE_INTERNAL_AI_CLIENT",
+        type_=bool,
+        default=False,
+        desc=t("enable-internal-ai-client-desc"),
+    )
+    config.deffield(
         "OPENAI_API_BASEURL",
         type_=str,
         default="",

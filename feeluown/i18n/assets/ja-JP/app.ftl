@@ -287,9 +287,9 @@ search-box-tooltip =
     文字を直接入力してフィルター、Enter で検索
     >>> プレフィックスで Python コードを実行
     “==> 失恋ソング | あいみょん” で直接 { -track } を再生
-    “=== 雨の日に聴きたい曲” で AI と対話
     # プレフィックスで表をフィルタリング
     > プレフィックスで fuo コマンド実行（未実装、PR歓迎）
+search-box-ai-chat-hint = “=== 雨の日に聴きたい曲” で AI と対話
 search-box-ai-chat-unavailable = AI チャット機能は利用できません
 search-box-play-track = 再生を試みます：{ $song }
 search-box-play-track-ill-formed = 入力形式は “{ -track } タイトル | アーティスト” にしてください
@@ -524,10 +524,11 @@ collections-header-tooltip =
 
     手動で .fuo を編集して { -track-collection } の内容を変更できますし、ドラッグ＆ドロップで { -track } を追加・削除できます。
 ai-configure-tooltip =
-    openai ライブラリをインストールし、以下を設定すれば AI アシスタントが使えます
-    config.OPENAI_API_KEY = sk-xxx
-    config.OPENAI_API_BASEURL = http://xxx
-    config.OPENAI_API_MODEL = モデル名
+    feeluown[ai] をインストールして以下の項目を設定してください
+    config.ENABLE_INTERNAL_AI_CLIENT = True
+    config.OPENAI_API_KEY = "sk-xxx"
+    config.OPENAI_API_BASEURL = "https://example.com/v1"
+    config.OPENAI_MODEL = "モデル名"
 
 collection-id = ID
 collection-title = タイトル

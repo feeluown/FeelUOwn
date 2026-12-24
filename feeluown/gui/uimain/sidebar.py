@@ -69,7 +69,7 @@ class _LeftPanel(QFrame):
         self._app = app
 
         self.home_btn = HomeButton(height=30, parent=self)
-        self.ai_btn = AIButton(height=30, padding=0.2, parent=self)
+        self.ai_btn = None
         self.collections_header = QLabel(t("local-favorites"), self)
         self.collections_header.setToolTip(t("collections-header-tooltip"))
         self.collections_view = CollectionListView(self._app)
@@ -87,7 +87,14 @@ class _LeftPanel(QFrame):
         self._layout.setSpacing(0)
         self._layout.setContentsMargins(16, 10, 16, 0)
         self._layout.addWidget(self.home_btn)
-        self._layout.addWidget(self.ai_btn)
+        if app.config.ENABLE_INTERNAL_AI_CLIENT:
+            self.ai_btn = AIButton(height=30, padding=0.2, parent=self)
+            self._layout.addWidget(self.ai_btn)
+            if app.ui.ai_chat_overlay is None:
+                self.ai_btn.setDisabled(True)
+                self.ai_btn.setToolTip(t("ai-configure-tooltip"))
+            else:
+                self.ai_btn.clicked.connect(app.ui.ai_chat_overlay.show)
         self._layout.addWidget(self.collections_con)
         self._layout.addWidget(self._top_separator)
         self._layout.addWidget(self.provider_bar)
@@ -110,19 +117,15 @@ class _LeftPanel(QFrame):
             )
         else:
             self.home_btn.clicked.connect(self.show_library)
-        if self._app.ai is None:
-            self.ai_btn.setDisabled(True)
-            self.ai_btn.setToolTip(t("ai-configure-tooltip"))
-        else:
-            self.ai_btn.clicked.connect(self._app.ui.ai_chat_overlay.show)
 
     def _toggle_top_layout(self, checked):
         widgets = [
             self._top_separator,
             self.collections_con,
             self.home_btn,
-            self.ai_btn,
         ]
+        if self.ai_btn is not None:
+            widgets.append(self.ai_btn)
         if checked:
             self.provider_bar.fold_top_btn.set_direction("down")
             for w in widgets:
