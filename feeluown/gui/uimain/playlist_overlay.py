@@ -16,7 +16,7 @@ from PyQt6.QtGui import (
 from feeluown.i18n import t
 from feeluown.player import PlaybackMode, SongsRadio
 from feeluown.gui.helpers import fetch_cover_wrapper, esc_hide_widget
-from feeluown.gui.components.radio_program import RadioProgramView
+from feeluown.gui.components.radio_session import RadioSessionView
 from feeluown.gui.components.player_playlist import (
     PlayerPlaylistView,
     FMCandidatePlaylistDelegate,
@@ -70,8 +70,8 @@ class PlaylistOverlay(QWidget):
         self._shadow_width = 15
         self._view_options = dict(row_height=60, no_scroll_v=False)
         self._player_playlist_view = PlayerPlaylistView(self._app, **self._view_options)
-        self._program_view = RadioProgramView(app.radio_program, self)
-        app.radio_program.changed.connect(self._update_program, aioqueue=True)
+        self._session_view = RadioSessionView(app.fm, self)
+        app.fm.session_changed.connect(self._update_session_view, aioqueue=True)
 
         # AutoFillBackground should be disabled for PlaylistOverlay so that shadow
         # effects can be simulated. AutoFillBackground should be enabled for tabbar.
@@ -108,7 +108,7 @@ class PlaylistOverlay(QWidget):
         self._layout.addWidget(self._tabbar)
         self._layout.addLayout(self._btn_layout)
         self._layout.addLayout(self._btn_layout2)
-        self._layout.addWidget(self._program_view)
+        self._layout.addWidget(self._session_view)
         self._layout.addLayout(self._stacked_layout)
 
         self._btn_layout.addWidget(self._clear_playlist_btn)
@@ -179,8 +179,8 @@ class PlaylistOverlay(QWidget):
             radio_active and self._tabbar.currentIndex() == 0
         )
 
-    def _update_program(self):
-        self._program_view.refresh(self._tabbar.currentIndex() == 0)
+    def _update_session_view(self):
+        self._session_view.refresh(self._tabbar.currentIndex() == 0)
 
     def _show_ai_chat_overlay(self):
         overlay = self._app.ui.ai_chat_overlay
@@ -224,7 +224,7 @@ class PlaylistOverlay(QWidget):
         view.setItemDelegate(delegate)
         self._stacked_layout.addWidget(view)
         self._stacked_layout.setCurrentWidget(view)
-        self._update_program()
+        self._update_session_view()
         self._update_ai_radio_config_visibility()
 
     def _hide_btns(self):

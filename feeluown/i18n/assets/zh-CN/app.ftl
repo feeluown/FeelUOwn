@@ -444,7 +444,7 @@ ai-radio-preview-loading = 正在获取电台歌曲...
 ai-radio-preview-failed = AI 推荐歌曲失败...
 fm-candidate-badge = 候选
 
-# feeluown.gui.components.radio_program
+# feeluown.gui.components.radio_session
 radio-program-title = 电台节目
 radio-program-remaining = 还剩 { $count } 首
 radio-program-minutes = 约 { $minutes } 分钟

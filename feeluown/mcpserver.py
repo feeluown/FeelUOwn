@@ -62,6 +62,7 @@ from feeluown.library.provider_protocol import (
     SupportsVideoGet,
     SupportsVideoWebUrl,
 )
+from feeluown.player.radio_session import song_key
 from feeluown.serializers import DeserializerError, serialize, deserialize
 
 
@@ -344,13 +345,84 @@ class RadioTrack:
     model: dict[str, Any] | None = None
 
 
+def _radio_song(song, reason):
+    return {
+        "title": song.title,
+        "artists_name": song.artists_name,
+        "duration": song.duration_ms,
+        "source": song.source,
+        "identifier": song.identifier,
+        "reason": reason,
+    }
+
+
+def _radio_event(event):
+    item = {"type": event.kind, "song": _radio_song(event.song, event.reason)}
+    if event.number is not None:
+        item["number"] = event.number
+    return item
+
+
 @mcp.tool()
 def radio_get_state() -> dict[str, Any]:
     """Read the current program, upcoming tracks and recent listening events.
 
+    Status describes the curated session. A provider's own radio can still
+    be playing when status is idle. Only an active program accepts steer or stop.
     Read before writing. Only played events count toward listening order.
     """
-    return _require_app().radio_program.get_state()
+    app = _require_app()
+    fm, pl = app.fm, app.playlist
+    with pl.queue_transaction():
+        session = fm.session
+        current = pl.current_song
+        index = pl.current_song_index()
+        remaining = len(pl) - (0 if index is None else index + 1)
+        status = "idle"
+        upcoming = []
+        events = []
+        if session is not None:
+            status = "active" if session.active else "ended"
+            upcoming = [
+                _radio_song(song, session.reason_for(song))
+                for song in fm.candidates.list_candidates()
+            ]
+            remaining = len(upcoming)
+            events = [_radio_event(event) for event in session.events]
+        reason = session.reason_for(current) if session and current else ""
+        return {
+            "state_version": fm.state_version,
+            "status": status,
+            "current_song": _radio_song(current, reason) if current else None,
+            "queue_remaining": remaining,
+            "title": session.title if session else "",
+            "intent": session.intent if session else "",
+            "upcoming": upcoming,
+            "events": events,
+        }
+
+
+def _check_radio_request(fm, action, expected_version):
+    if action != "start" and not fm.can_steer:
+        return "SESSION_INACTIVE"
+    if expected_version != fm.state_version:
+        return "CONFLICT"
+    return None
+
+
+def _radio_matches(playlist, tracks, songs):
+    seen = {song_key(song) for song in playlist.list_fm_prefix()}
+    accepted, results = [], []
+    for track, song in zip(tracks, songs):
+        if song is None:
+            results.append("unmatched")
+        elif song_key(song) in seen:
+            results.append("duplicate")
+        else:
+            seen.add(song_key(song))
+            accepted.append((song, track.reason))
+            results.append("matched")
+    return accepted, results
 
 
 @mcp.tool()
@@ -371,12 +443,14 @@ async def radio_apply(
     On CONFLICT read the state again before deciding what to do.
     """
     app = _require_app()
-    program = app.radio_program
-    if action == "stop":
-        return program.apply(action, expected_version)
-    error = program.check(action, expected_version)
-    if error:
-        return {"ok": False, "code": error}
+    fm = app.fm
+    with app.playlist.queue_transaction():
+        error = _check_radio_request(fm, action, expected_version)
+        if error:
+            return {"ok": False, "code": error}
+        if action == "stop":
+            fm.stop_session()
+            return {"ok": True, "state_version": fm.state_version}
     if not tracks or len(tracks) > 20:
         return {"ok": False, "code": "INVALID_TRACKS"}
 
@@ -402,8 +476,17 @@ async def radio_apply(
                 return None
 
     songs = await asyncio.gather(*(resolve_track(track) for track in tracks))
-    resolved = [(song, track.reason) for song, track in zip(songs, tracks)]
-    return program.apply(action, expected_version, resolved, title, intent)
+    # Matching can outlive a song or a station. Recheck and commit together.
+    with app.playlist.queue_transaction():
+        error = _check_radio_request(fm, action, expected_version)
+        if error:
+            return {"ok": False, "code": error}
+        accepted, results = _radio_matches(app.playlist, tracks, songs)
+        if not accepted:
+            return {"ok": False, "code": "NO_MATCHES", "results": results}
+        apply = fm.start_session if action == "start" else fm.steer_session
+        apply(accepted, title=title, intent=intent)
+        return {"ok": True, "results": results, "state_version": fm.state_version}
 
 
 @mcp.tool()

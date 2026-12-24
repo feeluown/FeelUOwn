@@ -1,13 +1,16 @@
-from typing import TYPE_CHECKING, Callable
-
 import asyncio
 import inspect
 import logging
+from typing import TYPE_CHECKING
+from uuid import uuid4
 
 from feeluown.excs import ProviderIOError
-from feeluown.player import PlaylistMode
-from feeluown.player.fm_candidates import FMCandidateManager
 from feeluown.i18n import t
+from feeluown.utils.dispatch import Signal
+
+from .fm_candidates import FMCandidateManager
+from .playlist import PlaylistMode
+from .radio_session import RadioSession
 
 if TYPE_CHECKING:
     from feeluown.app import App
@@ -16,80 +19,173 @@ logger = logging.getLogger(__name__)
 
 
 class FM:
-    """Manage FM mode and what happens when the playlist runs out of songs.
+    """FeelUOwn's radio controller, historically exposed to plugins as app.fm.
 
-    A continuous station supplies a function to fetch more songs. A finite
-    station supplies its own end-of-queue handler. The playlist owns the
-    queue in both cases. Leaving FM mode disconnects the handler and cancels
-    outstanding fetches, even if the playlist changed mode directly.
+    FM owns station changes and the end-of-queue policy. Continuous stations
+    use activate() to fetch more songs on demand. An externally curated
+    program uses start_session() and stops at the end. RadioSession holds
+    that program's context and history. Playlist owns the queue in both cases.
     """
 
     def __init__(self, app: "App"):
-        """
-        :type app: feeluown.app.App
-        """
         self._app = app
-
-        self._fetch_task = None
+        self._playlist = pl = app.playlist
+        self._fetch_task: asyncio.Future | None = None
         self._fetch_songs_task_name = "fm-fetch-songs"
-        self._fetch_songs_func = None  # fn(number_to_fetch)
-        self._on_finite_eof: Callable[[], None] | None = None
+        self._fetch_songs_func = None
         self._minimum_per_fetch = 3
         self.candidates = FMCandidateManager(app)
 
-        self._app.playlist.mode_changed.connect(self._on_playlist_mode_changed)
+        self._session: RadioSession | None = None
+        self.session_changed = Signal()
+        # A client can start a session from an ordinary queue. Its version
+        # must already reflect any changes made while matching songs.
+        self._revision = uuid4().hex
+        pl.mode_changed.connect(self._on_playlist_mode_changed)
+        pl.eof_reached.connect(self._on_playlist_eof_reached)
+        pl.cleared.connect(self._discard_session)
+        pl.external_play_requested.connect(self._discard_session)
+        pl.songs_added.connect(self._queue_changed)
+        pl.songs_removed.connect(self._queue_changed)
+        pl.songs_reordered.connect(self._queue_changed)
+        pl.playback_mode_changed.connect(self._queue_changed)
+        pl.play_model_handling.connect(self._queue_changed)
+        pl.song_changed.connect(self._on_song_changed)
+
+    @property
+    def is_active(self):
+        """Whether any radio station is active, including provider radio."""
+        return self._playlist.mode is PlaylistMode.fm
+
+    @property
+    def session(self) -> RadioSession | None:
+        """Current or just-ended curated program, absent for continuous radio."""
+        return self._session
+
+    @property
+    def can_steer(self):
+        """Only a running, externally curated session accepts a new track list."""
+        return self._session is not None and self._session.active
+
+    @property
+    def state_version(self):
+        # next() moves the cursor before media preparation emits song_changed.
+        return f"{self._revision}-{self._playlist.current_song_index()}"
+
+    def _queue_changed(self, *_):
+        self._revision = uuid4().hex
+        if self._session is not None:
+            self.session_changed.emit()
 
     def activate(self, fetch_songs_func, reset=True):
         """Start a continuous station that fetches songs on demand.
 
-        :param fetch_songs_func: `func(minimum, *args, **kwargs): -> list`
-            or `async func(minimum, *args, **kwargs): -> list`
-            please ensure that fetch_songs_func can receive keyword arguments,
-            we may send some keyword args(such as timeout) in the future.
-            If exception occured in fetch_songs_func, it should raise
-            :class:`feeluown.excs.ProviderIOError`.
-        :param reset: reset the playlist and play the next song
+        :param fetch_songs_func: A sync or async callable taking the minimum
+            song count. Raise ProviderIOError if the provider request fails.
+        :param reset: Clear the playlist and play the next song.
 
         .. versionadded:: 3.7.11
            The *reset* parameter.
         """
-        if self._on_finite_eof is not None:
+        if self.can_steer:
             self.deactivate()
         if self.is_active:
             logger.warning("FM already activated")
             return
         self._fetch_songs_func = fetch_songs_func
-        self._app.playlist.eof_reached.connect(self._fetch_more_songs)
-        self._app.playlist.mode = PlaylistMode.fm
-        if reset is True:
-            self._app.playlist.clear()
-            self._app.playlist.next()
+        self._playlist.mode = PlaylistMode.fm
+        if reset:
+            self._playlist.clear()
+            self._playlist.next()
             self._app.player.resume()
         logger.info("FM mode activated")
 
-    def activate_finite(self, *, on_eof: Callable[[], None]):
-        """Keep the current song and let the caller supply the upcoming tracks.
+    def start_session(self, tracks, *, title=None, intent=None):
+        """Start a finite program from resolved (song, reason) pairs.
 
-        Call on_eof when the last track ends. The caller decides how to
-        finish the session and when to deactivate FM.
+        Keep the current song playing. Starting again replaces the session,
+        including its listening history.
         """
-        if self.is_active:
+        with self._playlist.queue_transaction():
+            if self.is_active:
+                self.deactivate()
+            self._playlist.mode = PlaylistMode.fm
+            self._session = RadioSession(self._playlist, self._app.player)
+            self._set_tracks(tracks, title, intent)
+
+    def steer_session(self, tracks, *, title=None, intent=None):
+        """Replace the unplayed part of the current program."""
+        with self._playlist.queue_transaction():
+            if not self.can_steer:
+                raise RuntimeError("No active radio session")
+            self._set_tracks(tracks, title, intent)
+
+    def _set_tracks(self, tracks, title, intent):
+        assert self._session is not None
+        self._session.update(tracks, title, intent)
+        self._playlist.replace_fm_candidates([song for song, _ in tracks])
+        if self._playlist.current_song is None:
+            self._playlist.next()
+            self._app.player.resume()
+
+    def stop_session(self):
+        """Stop curated playback and retain the session for later queries."""
+        with self._playlist.queue_transaction():
+            if self._session is None or not self._session.active:
+                return
+            self._session.finish()
+            self._playlist.cancel_pending_playback()
             self.deactivate()
-        self._on_finite_eof = on_eof
-        self._app.playlist.eof_reached.connect(on_eof)
-        self._app.playlist.mode = PlaylistMode.fm
+            self._playlist.set_current_song_none()
 
     def deactivate(self):
-        """Leave FM mode, dropping any unplayed part of a finite station."""
-        pl = self._app.playlist
-        if self._on_finite_eof is not None and pl.list_fm_candidates():
-            pl.replace_fm_candidates([])
-        pl.mode = PlaylistMode.normal
+        """Leave radio mode without interrupting the current song."""
+        if self._session is not None and self._playlist.list_fm_candidates():
+            self._playlist.replace_fm_candidates([])
+        self._playlist.mode = PlaylistMode.normal
 
-    @property
-    def is_active(self):
-        """Whether the playlist is in FM mode, regardless of the station."""
-        return self._app.playlist.mode is PlaylistMode.fm
+    def _discard_session(self):
+        if self._session is None:
+            return
+        if self.can_steer:
+            self.deactivate()
+        else:
+            self._session = None
+            self.session_changed.emit()
+
+    def _on_playlist_mode_changed(self, mode):
+        # Only an explicit stop or natural end keeps the session readable.
+        if self._session is not None and (mode is PlaylistMode.fm or self.can_steer):
+            self._session.finish()
+            self._session = None
+            self.session_changed.emit()
+        self._queue_changed()
+        if mode is PlaylistMode.fm:
+            return
+        self._fetch_songs_func = None
+        if self._fetch_task is not None:
+            self._fetch_task.cancel()
+            self._fetch_task = None
+        logger.info("FM mode deactivated")
+
+    def _on_playlist_eof_reached(self):
+        if self.can_steer:
+            # MPV can signal EOF on its thread while the queue lock is held.
+            self._app.task_mgr.loop.call_soon_threadsafe(
+                self._finish_if_current, self.state_version
+            )
+        elif self._fetch_songs_func is not None:
+            self._fetch_more_songs()
+
+    def _finish_if_current(self, version):
+        with self._playlist.queue_transaction():
+            if version == self.state_version:
+                self.stop_session()
+
+    def _on_song_changed(self, song):
+        if song is not None and self._session is not None and not self._session.active:
+            self._discard_session()
+        self._queue_changed()
 
     def _fetch_more_songs(self):
         if self._fetch_task is not None:
@@ -104,20 +200,6 @@ class FM:
             )
         self._fetch_task = task
         task.add_done_callback(self._on_songs_fetched)
-
-    def _on_playlist_mode_changed(self, mode):
-        if mode is PlaylistMode.fm:
-            return
-        if self._on_finite_eof is not None:
-            self._app.playlist.eof_reached.disconnect(self._on_finite_eof)
-            self._on_finite_eof = None
-        else:
-            self._app.playlist.eof_reached.disconnect(self._fetch_more_songs)
-        self._fetch_songs_func = None
-        if self._fetch_task is not None:
-            self._fetch_task.cancel()
-            self._fetch_task = None
-        logger.info("fm mode deactivated")
 
     def _feed_playlist(self, songs):
         for song in songs:

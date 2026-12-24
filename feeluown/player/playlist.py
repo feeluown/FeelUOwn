@@ -62,23 +62,11 @@ class PlaylistShuffleMode(Enum):
 
 
 class PlaylistMode(IntEnum):
-    """playlist mode
+    """The historical name ``fm`` covers all radio playback in FeelUOwn.
 
-    **What is FM mode?**
-
-    In FM mode, playlist's playback_mode is unchangeable, it will
-    always be sequential. When playlist has no more song,
-    the playlist hopes someone(we call it ``FM`` here) will:
-    1. catch the ``eof_reached`` signal
-    2. add news songs to playlist by using ``fm_add`` method
-
-    **When will playlist exit FM mode?**
-
-    If user manually play a song, playlist will exit FM mode, at the
-    same time, playlist will:
-    1. clear itself
-    2. change to normal mode
-    3. set current song to the song
+    In FM mode the playlist plays sequentially and emits ``eof_reached``
+    at the end. FM decides whether to fetch more tracks or end the session.
+    The playlist remains the only playback queue in either mode.
     """
 
     normal = 0  #: Normal
@@ -442,16 +430,28 @@ class Playlist:
 
     def current_song_index(self):
         """Return current song index in playlist, or None if not found."""
+        return self._current_index_in(self._queue)
+
+    def _current_index_in(self, songs):
         current_song = self.current_song
         if current_song is None:
             return None
-        for index, song in enumerate(self._queue):
+        for index, song in enumerate(songs):
             if song is current_song:
                 return index
         try:
-            return self._queue.index(current_song)
+            return songs.index(current_song)
         except ValueError:
             return None
+
+    def list_fm_prefix(self):
+        """Return the songs kept when replacing the upcoming FM tracks.
+
+        Entering FM leaves shuffle mode. Use the original order even when
+        checking candidates before switching modes.
+        """
+        index = self._current_index_in(self._songs)
+        return self._songs[:0 if index is None else index + 1]
 
     def list_fm_candidates(self):
         """Return upcoming FM candidates from the playlist.
@@ -471,8 +471,7 @@ class Playlist:
         """Publish one queue change without reloading the current media."""
         with self._queue_lock:
             assert self.mode is PlaylistMode.fm
-            index = self.current_song_index()
-            prefix = self._queue[:0 if index is None else index + 1]
+            prefix = self.list_fm_prefix()
             self._songs = self._queue = DedupList([*prefix, *songs])
             self._bad_songs = DedupList(s for s in self._bad_songs if s in prefix)
             self.songs_reordered.emit(0, len(self._queue))

@@ -7,38 +7,31 @@ if TYPE_CHECKING:
     from feeluown.app import App
 
 
-class Radio:
+class SimilarSongRadio:
+    """Find recommendations by following providers' similar-song links.
+
+    SongRadio and SongsRadio share this source. FM decides when to fetch
+    another batch and adds the results to the playback queue.
+    """
+
     def __init__(self, app: 'App', songs: List[BriefSongModel]):
         self._app = app
         self._stack = deque(songs)
-        # B is a similar song of A. Also, A may be a similar song of B.
-        # The songs_set store all songs to avoid fetching duplicate songs.
+        # Providers may recommend A from B after recommending B from A.
         self._songs_set = set(songs)
 
-    def fetch_songs_func(self, number):
-        """implement fm.fetch_songs_func
+    def fetch_songs_func(self, number: int) -> List[BriefSongModel]:
+        """Fetch similar songs for FM, skipping seeds removed from the queue."""
 
-        TODO: We have to design a better similar-song-finding algorithm and
-        we should adjust the similarity of a song by user feedback.
+        valid_songs: List[BriefSongModel] = []
 
-        Currently, we have the following ways
-        1. similar songs (most providers have this functionality)
-        2. a random song in the same album or similar album
-        3. popular songs sang by the same artist or similar artist
-        """
-
-        valid_songs = []
-
-        # fetch at least $number similar songs
         while len(valid_songs) < number:
             if not self._stack:
                 break
             song = self._stack.popleft()
-            # User can mark a song as 'dislike' by removing it from playlist.
             if song not in self._app.playlist.list():
                 continue
             provider = self._app.library.get(song.source)
-            # Provider is ensured to SupportsSongsimilar during creating.
             if not isinstance(provider, SupportsSongSimilar):
                 continue
             songs = provider.song_list_similar(song)
@@ -54,12 +47,12 @@ class Radio:
 
 
 class SongRadio:
-    """SongRadio recommend songs based on a song."""
+    """Recommend songs from a single seed song."""
 
     def __init__(self, app: 'App', song):
         self._app = app
         self.root_song = song
-        self._radio = Radio(app, [song])
+        self._radio = SimilarSongRadio(app, [song])
 
     @classmethod
     def create(cls, app, song):
@@ -73,9 +66,11 @@ class SongRadio:
 
 
 class SongsRadio:
+    """Recommend songs from multiple seed songs."""
+
     def __init__(self, app: 'App', songs: List[BriefSongModel]):
         self._app = app
-        self._radio = Radio(self._app, songs)
+        self._radio = SimilarSongRadio(self._app, songs)
 
     def fetch_songs_func(self, number):
         return self._radio.fetch_songs_func(number)

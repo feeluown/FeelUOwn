@@ -13,7 +13,7 @@ def _remaining(upcoming):
     seconds = 0
     for song in upcoming:
         # Brief songs may have only a display duration, e.g. 03:45.
-        fields = song["duration"].split(":")
+        fields = song.duration_ms.split(":")
         if len(fields) not in (2, 3) or not all(f.isdecimal() for f in fields):
             break
         duration = 0
@@ -28,18 +28,18 @@ def _remaining(upcoming):
     return " · ".join(parts)
 
 
-class RadioProgramView(QWidget):
+class RadioSessionView(QWidget):
     """Show a finite program and its controls above the playback queue."""
 
-    def __init__(self, program, parent=None):
+    def __init__(self, fm, parent=None):
         super().__init__(parent)
-        self._program = program
+        self._fm = fm
         self._title = ElidedLineLabel()
         self._remaining = ElidedLineLabel()
         self._next = ElidedLineLabel()
         self._reason = ElidedLineLabel()
         self._stop = TextButton(t("radio-program-stop"))
-        self._stop.clicked.connect(program.stop)
+        self._stop.clicked.connect(fm.stop_session)
         self.setup_ui()
         self.hide()
 
@@ -57,24 +57,24 @@ class RadioProgramView(QWidget):
         layout.addWidget(self._stop, alignment=Qt.AlignmentFlag.AlignLeft)
 
     def refresh(self, on_queue_tab):
-        state = self._program.get_state()
-        if not on_queue_tab or state["status"] not in ("active", "ended"):
+        session = self._fm.session
+        if not on_queue_tab or session is None:
             self.hide()
             return
-        active = state["status"] == "active"
-        upcoming = state["upcoming"]
-        self._title.set_src_text(state["title"] or t("radio-program-title"))
+        upcoming = self._fm.candidates.list_candidates()
+        self._title.set_src_text(session.title or t("radio-program-title"))
         self._remaining.set_src_text(
-            _remaining(upcoming) if active else t("radio-program-ended")
+            _remaining(upcoming) if session.active else t("radio-program-ended")
         )
-        reason = state["intent"]
+        reason = session.intent
         if upcoming:
             song = upcoming[0]
-            self._next.set_src_text(t("radio-program-next", title=song["title"],
-                                      artist=song["artists_name"]))
-            reason = song["reason"] or reason
+            self._next.set_src_text(
+                t("radio-program-next", title=song.title, artist=song.artists_name)
+            )
+            reason = session.reason_for(song) or reason
         self._next.setVisible(bool(upcoming))
         self._reason.set_src_text(reason)
         self._reason.setVisible(bool(reason))
-        self._stop.setVisible(active)
+        self._stop.setVisible(session.active)
         self.show()

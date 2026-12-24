@@ -6,18 +6,20 @@ from feeluown import mcpserver
 from feeluown.excs import ProviderIOError
 from feeluown.library import BriefSongModel, SimpleSearchResult
 from feeluown.mcpserver import RadioTrack, radio_apply, radio_get_state
-from feeluown.player import FM, Playlist, RadioProgram
+from feeluown.player import FM, PlaybackMode, Playlist
 from feeluown.serializers import serialize
+from feeluown.utils.dispatch import Signal
 
 
 @pytest.fixture
 def app(app_mock, library, mocker, song):
     app_mock.library = library
     app_mock.ai = None
+    app_mock.player.media_loaded = Signal()
+    app_mock.player.media_loading_failed = Signal()
     app_mock.playlist = Playlist(app_mock, [song])
     app_mock.playlist._current_song = song
     app_mock.fm = FM(app_mock)
-    app_mock.radio_program = RadioProgram(app_mock)
     mocker.patch.object(mcpserver, "get_app", return_value=app_mock)
     return app_mock
 
@@ -118,3 +120,69 @@ async def test_search_concurrency_and_order(app, mocker):
     assert [s.title for s in app.fm.candidates.list_candidates()] == [
         t.title for t in tracks
     ]
+
+
+@pytest.mark.asyncio
+async def test_program_commands_cannot_steer_or_stop_provider_radio(app, mocker):
+    app.fm.activate(mocker.Mock(), reset=False)
+    state = radio_get_state()
+    assert state["status"] == "idle"
+    assert app.fm.is_active and not app.fm.can_steer
+    for action in ("steer", "stop"):
+        result = await radio_apply(action, state["state_version"])
+        assert result["code"] == "SESSION_INACTIVE"
+    assert app.fm.is_active
+
+
+def test_radio_state_keeps_play_numbers_and_reasons_after_stop(app, song1, song2):
+    app.fm.start_session([(song1, "intro"), (song2, "outro")])
+    app.playlist.remove(song2, by_user=True)
+    app.playlist.set_current_song_with_media(song1, object())
+    app.player.media_loaded.emit()
+    app.fm.stop_session()
+
+    state = radio_get_state()
+    assert state["status"] == "ended" and state["upcoming"] == []
+    removed, played = state["events"]
+    assert removed["type"] == "removed" and "number" not in removed
+    assert removed["song"]["reason"] == "outro"
+    assert played["type"] == "played" and played["number"] == 1
+    assert played["song"]["reason"] == "intro"
+
+
+@pytest.mark.asyncio
+async def test_duplicate_check_uses_the_queue_order_after_leaving_shuffle(
+    app, song, song1, song2, mocker
+):
+    pl = app.playlist
+    pl.batch_add([song1, song2])
+    mocker.patch("feeluown.player.playlist.random.shuffle", lambda seq: seq.reverse())
+    pl.playback_mode = PlaybackMode.random
+    pl._current_song = song1
+    assert pl.list() == [song2, song1, song]
+
+    tracks = [RadioTrack(model=serialize("python", s)) for s in (song, song1, song2)]
+    result = await radio_apply("start", radio_get_state()["state_version"], tracks)
+    assert result["results"] == ["duplicate", "duplicate", "matched"]
+    assert pl.list() == [song, song1, song2]
+
+
+@pytest.mark.asyncio
+async def test_stale_version_and_no_matches_preserve_session(app, song, song1):
+    version = radio_get_state()["state_version"]
+    result = await radio_apply(
+        "start", version, [RadioTrack(model=serialize("python", song1))]
+    )
+    assert result["ok"]
+    state = radio_get_state()
+    assert state["state_version"] != version
+    for action in ("steer", "stop"):
+        assert (await radio_apply(action, version))["code"] == "CONFLICT"
+    result = await radio_apply(
+        "steer", state["state_version"],
+        [RadioTrack(model={}), RadioTrack(model=serialize("python", song))],
+    )
+    assert result == {
+        "ok": False, "code": "NO_MATCHES", "results": ["unmatched", "duplicate"]
+    }
+    assert radio_get_state() == state
