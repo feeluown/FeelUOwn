@@ -156,33 +156,31 @@ class View(QWidget, BgTransparentMixin):
         self._layout.setSpacing(20)
 
     async def render(self):
-        panels: list[Panel | AIRadioCard] = []
+        renders = []
         if self._app.ai is not None:
             from feeluown.gui.components.ai_radio_card import AIRadioCard
 
-            panels.append(AIRadioCard(self._app))
+            card = AIRadioCard(self._app)
+            self._layout.addWidget(card)
+            renders.append(card.render())
+
         settings = self._app.config.NEW_HOMEPAGE_SETTINGS
         for content in settings.get("contents", []):
             name = content["name"]
             if name == "RecListDailySongs":
                 panel = self._handle_rec_list_daily_songs(content)
-                if panel is not None:
-                    panels.append(panel)
             elif name == "RecListDailyPlaylists":
                 panel = self._handle_rec_list_daily_playlists(content)
-                if panel is not None:
-                    panels.append(panel)
             elif name == "RecACollectionOfSongs":
                 panel = self._handle_rec_a_collection_of_songs(content)
-                if panel is not None:
-                    panels.append(panel)
             elif name == "RecACollectionOfVideos":
                 panel = self._handle_rec_a_collection_of_videos(content)
-                if panel is not None:
-                    panels.append(panel)
-        for widget in panels:
-            self._layout.addWidget(widget)
-        gather(*(panel.render() for panel in panels))
+            else:
+                continue
+            if panel is not None:
+                self._layout.addWidget(panel)
+                renders.append(panel.render())
+        gather(*renders)
 
     def _handle_rec_a_collection_of_videos(self, content: dict) -> Optional[Panel]:
         source = content["provider"]
