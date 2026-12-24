@@ -53,6 +53,9 @@ Notes:
 - Integration tests run with `QT_QPA_PLATFORM=offscreen`.
 - Before commit/push for PR updates, run full `uv run make test` and record
   result summary in the PR thread.
+- For AI-authored PRs, write a concise description in both Chinese and English
+  in the same PR body. Keep both versions in sync when updating the PR.
+  See [LESSIONS.md](LESSIONS.md) for the rationale.
 
 ## 4) Coding and Contribution Style
 
