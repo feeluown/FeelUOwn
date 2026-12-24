@@ -19,7 +19,7 @@ from feeluown.gui.widgets.img_card_list import (
     VideoCardListDelegate,
 )
 from feeluown.gui.widgets.song_minicard_list import SongMiniCardListModel
-from feeluown.gui.widgets.selfpaint_btn import PlayButton
+from feeluown.gui.widgets.selfpaint_btn import PlayPauseButton
 from feeluown.gui.helpers import BgTransparentMixin
 from feeluown.gui.components.recommendation_panel import Panel, RecPlaylistsPanel
 from feeluown.gui.components.recommendation_panel import create_song_list_view
@@ -33,37 +33,6 @@ logger = logging.getLogger(__name__)
 
 async def render(req, **kwargs):
     await render_scroll_area_view(req, View)
-
-
-class HBody(QWidget):
-    def __init__(self, parent=None):
-        super().__init__(parent=parent)
-
-        self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(0, 0, 0, 0)
-
-
-class Overview(QWidget):
-    def __init__(self, app: "GuiApp"):
-        super().__init__(parent=None)
-        self._app = app
-
-        if self._app.ai is not None:
-            from feeluown.gui.components.ai_radio_card import AIRadioCard
-
-            self._ai_radio_card = AIRadioCard(self._app)
-        else:
-            self._ai_radio_card = None
-
-        self._main_layout = QVBoxLayout(self)
-        self._main_layout.setContentsMargins(0, 0, 0, 0)
-        self._main_layout.setSpacing(10)
-        if self._ai_radio_card is not None:
-            self._main_layout.addWidget(self._ai_radio_card)
-
-    async def render(self):
-        if self._ai_radio_card is not None:
-            await self._ai_radio_card.render()
 
 
 P = TypeVar("P", bound=Provider)
@@ -82,17 +51,25 @@ class SongsBasePanel(Panel, Generic[P]):
             self._app,
             self._initial_row_count,
         )
-        pixmap = Panel.get_provider_pixmap(app, provider.identifier)
-        super().__init__(title, songs_list_view, pixmap)
+        super().__init__(title, songs_list_view, app=app, provider=provider)
 
-        # Add play_all_btn to the left of the header
-        self.play_all_btn = PlayButton()
-        # Insert the play button after the header
-        self._h_layout.insertWidget(2, self.play_all_btn)
+        self.play_all_btn = PlayPauseButton(length=22, padding=6)
+        self.play_all_btn.setCheckable(False)
+        self.play_all_btn.setToolTip(t("play-all-button"))
+        self.play_all_btn.setAccessibleName(self.play_all_btn.toolTip())
+        self._h_layout.insertWidget(1, self.play_all_btn)
+        app.playlist.song_changed.connect(self._update_playing, aioqueue=True)
+        app.ui.player_bar.accent_changed.connect(self._update_playing)
+        self._update_playing()
 
         # Connect buttons
         self.play_all_btn.clicked.connect(lambda: run_afn(self._play_all))
         self.fold_unfold_btn.clicked.connect(self._show_more_or_less)
+
+    def _update_playing(self, *_):
+        self.songs_list_view.set_playing_song(
+            self._app.playlist.current_song, self._app.ui.player_bar.accent
+        )
 
     def _show_more_or_less(self, checked):
         if checked:
@@ -143,8 +120,9 @@ class RecVideosPanel(Panel):
                 card_min_width=200,
             )
         )
-        pixmap = Panel.get_provider_pixmap(app, provider.identifier)
-        super().__init__(t("recommended-videos"), video_list_view, pixmap)
+        super().__init__(
+            t("recommended-videos"), video_list_view, app=app, provider=provider
+        )
 
         # Connect the fold_unfold_btn to show more or less videos
         self.fold_unfold_btn.clicked.connect(self._show_more_or_less)
@@ -173,15 +151,16 @@ class View(QWidget, BgTransparentMixin):
         super().__init__(parent=None)
         self._app = app
 
-        self._overview = Overview(app)
-
         self._layout = QVBoxLayout(self)
-        self._layout.setContentsMargins(20, 10, 20, 0)
+        self._layout.setContentsMargins(24, 8, 4, 0)
         self._layout.setSpacing(20)
-        self._layout.addWidget(self._overview)
 
     async def render(self):
-        panels = []
+        panels: list[Panel | AIRadioCard] = []
+        if self._app.ai is not None:
+            from feeluown.gui.components.ai_radio_card import AIRadioCard
+
+            panels.append(AIRadioCard(self._app))
         settings = self._app.config.NEW_HOMEPAGE_SETTINGS
         for content in settings.get("contents", []):
             name = content["name"]
@@ -201,9 +180,9 @@ class View(QWidget, BgTransparentMixin):
                 panel = self._handle_rec_a_collection_of_videos(content)
                 if panel is not None:
                     panels.append(panel)
-        for panel in panels:
-            self._layout.addWidget(panel)
-        gather(*([panel.render() for panel in panels] + [self._overview.render()]))
+        for widget in panels:
+            self._layout.addWidget(widget)
+        gather(*(panel.render() for panel in panels))
 
     def _handle_rec_a_collection_of_videos(self, content: dict) -> Optional[Panel]:
         source = content["provider"]

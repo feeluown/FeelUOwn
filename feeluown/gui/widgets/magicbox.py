@@ -3,6 +3,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt, QTimer, pyqtSignal
+from PyQt6.QtGui import QKeySequence, QPainter, QPalette, QPen
 from PyQt6.QtWidgets import QLineEdit, QSizePolicy
 
 from feeluown.i18n import t
@@ -40,7 +41,10 @@ class MagicBox(QLineEdit):
         self.setFixedHeight(32)
         self.setFrame(False)
         self.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
-        self.setTextMargins(5, 0, 0, 0)
+        self.setTextMargins(34, 0, 8, 0)
+        self._shortcut = QKeySequence("Ctrl+F").toString(
+            QKeySequence.SequenceFormat.NativeText
+        )
 
         self._timer = QTimer(self)
         self._cmd_text = None
@@ -50,6 +54,30 @@ class MagicBox(QLineEdit):
         self.textChanged.connect(self.__on_text_edited)
         # self.textEdited.connect(self.__on_text_edited)
         self.returnPressed.connect(self.__on_return_pressed)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        pen = QPen(self.palette().color(QPalette.ColorRole.Text), 1.5)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        painter.setPen(pen)
+        y = self.height() // 2
+        painter.drawLine(12, y - 5, 17, y)
+        painter.drawLine(17, y, 12, y + 5)
+        painter.drawLine(20, y + 5, 25, y + 5)
+
+        # Leave all available space to the query and to long translations.
+        if not self.hasFocus() and not self.text():
+            hint = self.fontMetrics().horizontalAdvance(self._shortcut)
+            placeholder = self.fontMetrics().horizontalAdvance(self.placeholderText())
+            if self.width() > placeholder + hint + 60:
+                painter.setPen(self.palette().color(QPalette.ColorRole.PlaceholderText))
+                painter.drawText(
+                    self.rect().adjusted(0, 0, -11, 0),
+                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                    self._shortcut,
+                )
 
     def _set_mode(self, mode):
         """Modify current mode

@@ -62,10 +62,10 @@ class BottomPanel(QWidget):
         self._layout.addWidget(self.back_btn)
         self._layout.addWidget(self.forward_btn)
 
-        self._layout.addSpacing(80)
+        self._layout.addSpacing(48)
         self._layout.addWidget(self._stacked_widget)
         self._layout.addWidget(self._stack_switch)
-        self._layout.addSpacing(40)
+        self._layout.addSpacing(32)
         self._layout.addWidget(self.settings_btn)
 
         # assume the magicbox height is about 30

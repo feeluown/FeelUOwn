@@ -20,6 +20,7 @@ from PyQt6.QtCore import (
     QModelIndex,
     Qt,
     QObject,
+    QPoint,
     QEvent,
     QRectF,
     QRect,
@@ -58,7 +59,6 @@ from feeluown.gui.helpers import (
     painter_save,
     secondary_text_color,
     fetch_cover_wrapper,
-    random_solarized_color,
 )
 from feeluown.gui.thumbnail_cache import ThumbnailImageCache, scale_image
 from feeluown.i18n import human_readable_number
@@ -298,7 +298,9 @@ class ImgCardListDelegate(QAbstractItemDelegate):
             spacing = self.get_card_h_spacing(index)
             draw_width = option.rect.width() - spacing
 
-            secondary_color = border_color = secondary_text_color(option.palette)
+            border_color = secondary_text_color(option.palette)
+            secondary_color = option.palette.text().color()
+            secondary_color.setAlpha(160)
             # Draw cover or color.
             img_height = int(draw_width / self.w_h_ratio)
 
@@ -316,7 +318,7 @@ class ImgCardListDelegate(QAbstractItemDelegate):
             with painter_save(painter):
                 # Draw hover effect.
                 if option.state & QStyle.StateFlag.State_MouseOver:
-                    painter.setPen(QColor(random_solarized_color()))
+                    painter.setPen(option.palette.highlight().color())
                 self.draw_title(painter, index, text_rect)
 
             painter.translate(0, text_title_height - 5)
@@ -356,7 +358,7 @@ class ImgCardListDelegate(QAbstractItemDelegate):
                 img.setDevicePixelRatio(self._device_pixel_ratio)
                 brush = QBrush(img)
             painter.setBrush(brush)
-        border_radius = 3
+        border_radius = 5
         if self.as_circle:
             border_radius = draw_width // 2
         cover_rect = QRect(0, 0, draw_width, height)
@@ -389,13 +391,18 @@ class ImgCardListDelegate(QAbstractItemDelegate):
             source_option.setAlignment(
                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop
             )
-        whats_this = index.data(Qt.ItemDataRole.WhatsThisRole)
-        pen = painter.pen()
         font = painter.font()
         resize_font(font, -2)
         painter.setFont(font)
-        pen.setColor(non_text_color)
         painter.setPen(non_text_color)
+        item = index.data(Qt.ItemDataRole.UserRole)
+        if isinstance(item, (VideoModel, PlaylistModel)) and item.play_count > 0:
+            y = painter.fontMetrics().height() // 2
+            painter.drawPolygon(QPoint(1, y - 3), QPoint(7, y), QPoint(1, y + 3))
+            whats_this_rect.adjust(11, 0, 0, 0)
+            whats_this = human_readable_number(item.play_count)
+        else:
+            whats_this = index.data(Qt.ItemDataRole.WhatsThisRole)
         painter.drawText(whats_this_rect, whats_this, source_option)
 
     def sizeHint(self, option, index):
@@ -574,12 +581,6 @@ class VideoCardListModel(ImgCardListModel):
             return video.title
         elif role == Qt.ItemDataRole.ToolTipRole:
             return video.title
-        elif (
-            role == Qt.ItemDataRole.WhatsThisRole
-            and isinstance(video, VideoModel)
-            and video.play_count > 0
-        ):
-            return f"▶ {human_readable_number(video.play_count)}"
         return super().data(index, role)
 
 
@@ -606,20 +607,7 @@ class VideoCardListView(ImgCardListView):
 
 
 class PlaylistCardListModel(ImgCardListModel):
-    def data(self, index, role):
-        offset = index.row()
-        if not index.isValid() or offset >= len(self._items):
-            return None
-
-        playlist = self._items[offset]
-        if (
-            role == Qt.ItemDataRole.WhatsThisRole
-            and isinstance(playlist, PlaylistModel)
-            and playlist.play_count > 0
-        ):
-            count = human_readable_number(playlist.play_count)
-            return f"▶ {count}"
-        return super().data(index, role)
+    pass
 
 
 class PlaylistCardListDelegate(ImgCardListDelegate):

@@ -1,11 +1,12 @@
 import time
 from PyQt6.QtCore import QPoint, Qt
-from PyQt6.QtGui import QImage
+from PyQt6.QtGui import QColor, QImage, QPalette
 
 from feeluown.utils.reader import create_reader
 from feeluown.library.models import CommentModel, BriefUserModel, BriefCommentModel
 from feeluown.gui.widgets.comment_list import CommentListModel, CommentListView
-from feeluown.gui.widgets.cover_label import CoverLabel
+from feeluown.gui.widgets.cover_label import CoverLabel, cover_accent
+from feeluown.gui.widgets.magicbox import MagicBox
 from feeluown.gui.widgets.frameless import ResizableFramelessContainer
 from feeluown.gui.widgets.size_grip import CornerSizeGrip
 
@@ -26,6 +27,45 @@ def test_corner_grip_resizes_without_moving_the_window(qtbot):
     qtbot.mouseRelease(grip, Qt.MouseButton.LeftButton, pos=end)
     assert window.pos() == origin
     assert (window.width(), window.height()) == (270, 220)
+
+
+def test_magicbox_prompt_keeps_filter_and_search_text_separate(app_mock, qtbot):
+    app_mock.browser.local_storage = {}
+    box = MagicBox(app_mock)
+    qtbot.addWidget(box)
+    qtbot.keyClicks(box, "#")
+    with qtbot.waitSignal(box.filter_text_changed) as filtered:
+        qtbot.keyClicks(box, "a")
+    assert filtered.args == ["a"]
+    box.clear()
+    qtbot.keyClicks(box, "album")
+    qtbot.keyClick(box, Qt.Key.Key_Return)
+    app_mock.browser.goto.assert_called_once_with(page="/search", query={"q": "album"})
+
+
+def test_cover_accent_uses_same_hue_across_themes(qapp):
+    cover = QImage(20, 20, QImage.Format.Format_ARGB32)
+    cover.fill(QColor("#00bbdd"))
+    cover.setPixelColor(0, 0, QColor("red"))
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Base, QColor("black"))
+    dark = cover_accent(cover, palette)
+    palette.setColor(QPalette.ColorRole.Base, QColor("white"))
+    light = cover_accent(cover, palette)
+    assert dark.hue() == light.hue()
+    assert abs(light.hue() - cover.pixelColor(1, 1).hue()) <= 10
+    assert dark.lightness() > light.lightness()
+
+
+def test_cover_accent_falls_back_to_text_for_missing_or_neutral_art(qapp):
+    palette = QPalette()
+    palette.setColor(QPalette.ColorRole.Text, QColor("#444444"))
+    cover = QImage(20, 20, QImage.Format.Format_ARGB32)
+    for color in (QColor("gray"), QColor(0, 200, 120, 0)):
+        cover.fill(color)
+        assert cover_accent(cover, palette) == palette.text().color()
+    assert cover_accent(None, palette) == palette.text().color()
+    assert cover_accent(QImage(), palette) == palette.text().color()
 
 
 def test_cover_keeps_pixel_density_when_resized(qapp, qtbot, monkeypatch):

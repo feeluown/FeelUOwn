@@ -1,10 +1,11 @@
+from collections import Counter
 import os
 import sys
 import warnings
 from typing import Optional
 
 from PyQt6.QtCore import QSize
-from PyQt6.QtGui import QPainter, QImage
+from PyQt6.QtGui import QColor, QPainter, QImage, QPalette
 from PyQt6.QtWidgets import QLabel, QSizePolicy, QMenu
 
 from feeluown.i18n import t
@@ -20,6 +21,28 @@ def _is_test_env():
         os.getenv('PYTEST_CURRENT_TEST') is not None
         or 'pytest' in sys.modules
     )
+
+
+def cover_accent(image: Optional[QImage], palette: QPalette) -> QColor:
+    """Sample the most common vivid hue, keeping text legible on either theme."""
+    if image is not None and not image.isNull():
+        sample = image.scaled(20, 20)
+        hues: Counter[int] = Counter()
+        for y in range(sample.height()):
+            for x in range(sample.width()):
+                color = sample.pixelColor(x, y)
+                if (
+                    color.alpha() > 128
+                    and color.saturation() > 60
+                    and color.value() > 90
+                ):
+                    hues[color.hue() // 18] += color.saturation()
+        if hues:
+            hue = hues.most_common(1)[0][0] * 18 + 9
+            if palette.base().color().lightness() < 128:
+                return QColor.fromHsv(hue, 115, 238)
+            return QColor.fromHsv(hue, 210, 130)
+    return palette.text().color()
 
 
 class CoverLabel(QLabel):

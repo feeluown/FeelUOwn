@@ -14,6 +14,12 @@ Separator {
     background-color: #444;
 }
 
+MagicBox {
+    background: rgba(255, 255, 255, 16);
+}
+#panel_source, PlayerControlPanel SongSourceTag, PlayerControlPanel DurationLabel {
+    color: #aaa;
+}
 TextButton {
     border: 1px solid #555;
 }
@@ -22,12 +28,6 @@ TextButton:pressed, ToolbarButton:pressed {
     background-color: #3e3e3e;
 }
 
-#like_btn {
-    border-image: url(icons:like_dark.png);
-}
-#like_btn:checked {
-    border-image: url(icons:like_checked_dark.png);
-}
 #download_btn {
     border-image: url(icons:download_dark.png);
 }
