@@ -17,7 +17,7 @@ Key references:
 
 ### Project lessons
 
-[LESSIONS.md](LESSIONS.md) collects lessons from bugs, fixes, and PR reviews.
+[LESSONS.md](LESSONS.md) collects lessons from bugs, fixes, and PR reviews.
 Before making or reviewing a change, check the relevant entries for mistakes
 to avoid and behavior to verify.
 
