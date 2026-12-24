@@ -78,6 +78,9 @@ class _LeftPanel(QFrame):
         self.smart_header.setToolTip(t("smart-playlists-tooltip"))
         self.smart_view = SmartPlaylistListView(self._app)
         self.smart_con = LVC(self.smart_header, self.smart_view)
+        # Keep the sidebar compact: smart playlists are collapsed by default
+        # and can be expanded from the triangle button when needed.
+        self.smart_con.set_expanded(False)
         self._top_separator = Separator(self._app)
         self.provider_bar = ProviderBar(self._app)
 

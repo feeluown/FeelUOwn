@@ -76,13 +76,16 @@ class ListViewContainer(QFrame):
         # appearing below the ListViewContainer.
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
 
-    def toggle_view(self):
-        if self._view.isVisible():
-            self._toggle_btn.set_direction("down")
-            self._view.hide()
-        else:
+    def set_expanded(self, expanded):
+        if expanded:
             self._toggle_btn.set_direction("up")
             self._view.show()
+        else:
+            self._toggle_btn.set_direction("down")
+            self._view.hide()
+
+    def toggle_view(self):
+        self.set_expanded(not self._view.isVisible())
 
 
 LVC = ListViewContainer
