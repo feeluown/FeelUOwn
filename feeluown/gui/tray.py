@@ -75,6 +75,7 @@ class Tray(QSystemTrayIcon):
         self._app.playlist.song_changed.connect(self.on_player_song_changed)
         self._app.theme_mgr.theme_changed.connect(self.on_theme_changed)
         qapp.applicationStateChanged.connect(self.on_app_state_changed)
+        self._app.about_to_shutdown.connect(self._on_shutdown)
 
         self._app.installEventFilter(self)
         self._lyric_window.installEventFilter(self)
@@ -84,6 +85,12 @@ class Tray(QSystemTrayIcon):
     def initialize(self):
         self._set_icon()
         self._status_action.setIcon(self.icon())
+
+    def _on_shutdown(self, app):
+        # Qt can still deliver Hide events after the menu actions are destroyed.
+        app.removeEventFilter(self)
+        self._lyric_window.removeEventFilter(self)
+        get_qapp().applicationStateChanged.disconnect(self.on_app_state_changed)
 
     def setup_ui(self):
         self._menu.addAction(self._status_action)
@@ -208,12 +215,6 @@ class Tray(QSystemTrayIcon):
         elif event.type() == QEvent.Type.Show:
             app_action = "hide"
         else:
-            # Only handle known event. When QApplication is quiting,
-            # some unknown event is emitted.
-            #
-            # For exmaple, `_toggle_app_action.setText` may raise this error when
-            # app is quiting.
-            # RuntimeError: wrapped C/C++ object of type QAction has been deleted
             return False
         if app_action is not None and self._toggle_app_action is not None:
             self._toggle_app_action.setText(

@@ -180,7 +180,7 @@ class View(QWidget, BgTransparentMixin):
             if panel is not None:
                 self._layout.addWidget(panel)
                 renders.append(panel.render())
-        gather(*renders)
+        await gather(*renders)
 
     def _handle_rec_a_collection_of_videos(self, content: dict) -> Optional[Panel]:
         source = content["provider"]
