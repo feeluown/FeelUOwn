@@ -21,11 +21,16 @@ logger = logging.getLogger(__name__)
 class FM:
     """FeelUOwn's radio controller, historically exposed to plugins as app.fm.
 
-    Continuous stations such as SimilarSongRadio pass a fetch callback to
-    activate(). CuratedRadio supplies its songs up front via start_curated().
-    FM switches stations and handles the end of the queue. Both kinds of
-    station can replace their upcoming songs through fm.candidates, with
-    Playlist owning the only queue.
+    Both entry points use PlaylistMode.fm and share the same playback queue.
+    Choose the entry point by what should happen when the queue runs out.
+
+    * activate() preserves the callback API used by plugins and SimilarSongRadio.
+      FM asks for another batch and warns if the station supplies too few songs.
+    * start_curated() takes the whole program up front. Reaching the end is
+      normal, so FM calls stop_curated() and keeps the listening history.
+
+    Either kind of station can replace upcoming songs via fm.candidates.replace()
+    without changing how FM handles the end of the queue.
     """
 
     def __init__(self, app: "App"):
@@ -80,9 +85,14 @@ class FM:
     def activate(self, fetch_songs_func, reset=True):
         """Start a continuous station that fetches songs on demand.
 
+        A curated program is replaced automatically. If a continuous station
+        is already active, this call has no effect. Call deactivate() first
+        to switch between continuous stations.
+
         :param fetch_songs_func: A sync or async callable taking the minimum
             song count. Raise ProviderIOError if the provider request fails.
-        :param reset: Clear the playlist and play the next song.
+        :param reset: Clear the queue and request the first batch immediately.
+            If False, wait for the next end-of-queue signal before fetching.
 
         .. versionadded:: 3.7.11
            The *reset* parameter.
@@ -103,7 +113,9 @@ class FM:
     def start_curated(self, tracks, *, title=None, intent=None):
         """Start a finite program from resolved (song, reason) pairs.
 
-        Keep the current song playing. Each start begins a new listening history.
+        Replace any active station and its upcoming songs. Keep the current
+        song playing, or start playback if no song is selected. Each start
+        creates a new CuratedRadio with a fresh listening history.
         """
         with self._playlist.queue_transaction():
             if self.is_active:
@@ -113,7 +125,7 @@ class FM:
             self._set_curated_tracks(tracks, title, intent)
 
     def steer_curated(self, tracks, *, title=None, intent=None):
-        """Replace the unplayed part of the current program."""
+        """Replace upcoming songs and keep the current program's listening history."""
         with self._playlist.queue_transaction():
             if not self._has_active_curated_radio:
                 raise RuntimeError("No active curated radio")
@@ -128,7 +140,11 @@ class FM:
             self._app.player.resume()
 
     def stop_curated(self):
-        """End the program and retain its listening history for later queries."""
+        """Stop playback, drop the remaining tracks and retain the program history.
+
+        Both an explicit stop and natural completion take this path.
+        Continuous stations are unaffected.
+        """
         with self._playlist.queue_transaction():
             radio = self._curated_radio
             if radio is None or not radio.active:
@@ -139,7 +155,12 @@ class FM:
             self._playlist.set_current_song_none()
 
     def deactivate(self):
-        """Leave radio mode without interrupting the current song."""
+        """Leave either kind of radio without interrupting the current song.
+
+        Continuous stations keep their queued songs. Leaving an active curated
+        program discards its upcoming songs and history. Use stop_curated()
+        to stop playback and keep the program available for later queries.
+        """
         if self._curated_radio is not None and self.candidates.list_candidates():
             self.candidates.replace([])
         self._playlist.mode = PlaylistMode.normal
@@ -154,7 +175,8 @@ class FM:
             self.curated_radio_changed.emit()
 
     def _on_playlist_mode_changed(self, mode):
-        # Only an explicit stop or natural end keeps a program readable.
+        # stop_curated() calls finish() before leaving FM. Keep that finished
+        # program readable in normal mode until another station or song takes over.
         radio = self._curated_radio
         if radio is not None and (mode is PlaylistMode.fm or radio.active):
             radio.finish()
