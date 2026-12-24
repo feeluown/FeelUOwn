@@ -235,6 +235,33 @@ def test_radio_state_keeps_play_numbers_and_reasons_after_stop(app, song1, song2
 
 
 @pytest.mark.asyncio
+async def test_radio_feedback_is_reversible_and_invalidates_stale_steering(
+    app, song1, song2
+):
+    fm = app.fm
+    fm.start_curated([(song1, "intro"), (song2, "outro")])
+    radio = fm.curated_radio
+    app.playlist.set_current_song_with_media(song1, object())
+    app.player.media_loaded.emit()
+    before = radio_get_state()
+    fm.give_curated_feedback(radio, song1, "liked")
+    fm.give_curated_feedback(radio, song1, "more_like_this")
+    state = radio_get_state()
+    assert state["current_song"] == before["current_song"]
+    assert state["upcoming"] == before["upcoming"]
+    assert [e["type"] for e in state["events"]] == ["played", "liked", "more_like_this"]
+    assert state["events"][-1]["song"] == before["current_song"]
+    assert "number" not in state["events"][-1]
+    result = await radio_apply("steer", before["state_version"], [RadioSong("A", "B")])
+    assert result["code"] == "CONFLICT"
+    fm.give_curated_feedback(radio, song1, "liked", enabled=False)
+    fm.stop_curated()
+    assert [e["type"] for e in radio_get_state()["events"]] == [
+        "played", "more_like_this"
+    ]
+
+
+@pytest.mark.asyncio
 async def test_duplicate_check_uses_the_queue_order_after_leaving_shuffle(
     app, song, song1, song2, mocker
 ):

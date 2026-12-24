@@ -78,6 +78,23 @@ class CuratedRadio:
     def reason_for(self, song):
         return self._reasons.get(song_key(song), "")
 
+    def feedback_for(self, song, kind):
+        """Find an explicit reaction in this program's recent history."""
+        return next(
+            (e for e in reversed(self.events) if e.song == song and e.kind == kind),
+            None,
+        )
+
+    def set_feedback(self, song, kind, enabled):
+        """Keep feedback local to this program. Undo removes the reaction."""
+        if kind not in ("liked", "disliked", "more_like_this"):
+            raise ValueError(f"Unknown radio feedback: {kind}")
+        event = self.feedback_for(song, kind)
+        if enabled and event is None:
+            self._record(kind, song)
+        elif not enabled and event is not None:
+            self.events.remove(event)
+
     def _record(self, kind, song):
         number = None
         if kind == "played":

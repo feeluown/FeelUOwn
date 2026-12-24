@@ -653,18 +653,19 @@ class Playlist:
             The expected song to play is D. So lock is needed here.
         """
         song = self.current_song
-        task = self._advance()
+        task = self.advance()
         if song is not None:
             self.song_skipped.emit(song)
         return task
 
-    def _advance(self):
+    def advance(self):
+        """Move forward without reporting a skip, e.g. after EOF or a dislike."""
         with self._queue_lock:
             return self._next_no_lock()
 
     def _on_media_finished(self):
         # Play next model when current media is finished.
-        self._advance()
+        self.advance()
 
     def _on_song_changed(self, song):
         self._app.task_mgr.run_afn_preemptive(self._fetch_current_song_mv, song)

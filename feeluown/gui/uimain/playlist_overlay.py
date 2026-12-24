@@ -70,7 +70,7 @@ class PlaylistOverlay(QWidget):
         self._shadow_width = 15
         self._view_options = dict(row_height=60, no_scroll_v=False)
         self._player_playlist_view = PlayerPlaylistView(self._app, **self._view_options)
-        self._curated_radio_view = CuratedRadioView(app.fm, self)
+        self._curated_radio_view = CuratedRadioView(app, self)
         app.fm.curated_radio_changed.connect(
             self._update_curated_radio_view, aioqueue=True
         )

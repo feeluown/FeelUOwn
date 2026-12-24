@@ -18,8 +18,11 @@ the state. For a change, pass that exact version as `expected_version`.
 - If the user wants to adjust a program and none is active, explain that
   starting a new program will replace the upcoming queue. Start only if
   the user wants that change.
-- Respect explicit removals. A skip or playback failure alone does not establish
-  a dislike. Use only context relevant to the request. Keep private chat details
+- Use the desktop card's feedback for this program when the user next asks
+  to adjust it. Favor `liked` songs, use `more_like_this` as a cue for similar
+  selections and avoid `disliked` songs. Respect explicit removals. A skip or
+  playback failure alone does not establish a dislike.
+- Use only context relevant to the request. Keep private chat details
   out of the user-visible title, intent and reasons.
 
 ## Submit one ordered program

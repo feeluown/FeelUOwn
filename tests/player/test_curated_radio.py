@@ -128,6 +128,48 @@ def test_user_feedback_and_actual_listening_order(app, song2, song3, ekaf_song0)
     assert events[-1].reason == "quiet"
 
 
+def test_feedback_is_bound_to_the_displayed_song_and_program(app, song1, song2):
+    old = start(app, song2)
+    radio = start(app, song2)
+    app.fm.give_curated_feedback(old, song1, "disliked")
+    assert app.playlist.current_song == song1
+    app.playlist.set_current_song_with_media(song2, object())
+    app.fm.give_curated_feedback(radio, song1, "disliked")
+    assert app.playlist.current_song == song2
+    app.fm.stop_curated()
+    app.fm.give_curated_feedback(radio, song2, "liked")
+    assert not old.events and not radio.events
+
+
+@pytest.mark.asyncio
+async def test_feedback_at_eof_does_not_keep_the_program_running(app, song2):
+    app.task_mgr.loop = asyncio.get_running_loop()
+    radio = start(app, song2)
+    app.playlist.set_current_song_with_media(song2, object())
+    app.player.media_finished.emit()
+    app.fm.give_curated_feedback(radio, song2, "liked")
+    await asyncio.sleep(0)
+    assert not radio.active
+    assert radio.events[-1].kind == "liked"
+
+
+@pytest.mark.asyncio
+async def test_dislike_advances_once_and_ends_at_last_song(app, song2, song3):
+    app.task_mgr.loop = asyncio.get_running_loop()
+    radio = start(app, song2, song3)
+    for song in (song2, song3):
+        app.playlist.set_current_song_with_media(song, object())
+        app.player.media_loaded.emit()
+        app.fm.give_curated_feedback(radio, song, "disliked")
+        await asyncio.sleep(0)
+        if song == song2:
+            assert radio.active and app.playlist.current_song == song3
+    assert not radio.active and app.playlist.current_song is None
+    assert [(event.kind, event.number) for event in radio.events] == [
+        ("played", 1), ("disliked", None), ("played", 2), ("disliked", None)
+    ]
+
+
 def test_new_queue_revokes_program(app, song, song3):
     radio = start(app, song3)
     app.playlist.set_models([song])

@@ -121,11 +121,13 @@ class GuiApp(App, QWidget):
         local_storage = gui.get('browser', {}).get('local_storage', {})
         self.browser.local_storage = local_storage
         self.ui.lyric_window.apply_state(lyric)
+        self.ui.radio_card.apply_state(gui.get('radio_card', {}))
 
     def dump_state(self):
         state = super().dump_state()
         state['gui'] = {
             'lyric': self.ui.lyric_window.dump_state(),
+            'radio_card': self.ui.radio_card.dump_state(),
             'browser': {
                 'local_storage': self.browser.local_storage
             }

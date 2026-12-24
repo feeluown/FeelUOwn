@@ -453,6 +453,19 @@ radio-program-last = 最後の曲 · 再生後に停止
 radio-program-ended = ラジオが終了しました
 radio-program-next = 次の曲　{ $title } · { $artist }
 radio-program-stop = ラジオを終了
+radio-card-title = デスクトップラジオカード
+radio-card-hide = 再生を続けてカードを隠す
+radio-card-live = 放送中
+radio-card-paused = 一時停止中
+radio-card-loading = 読み込み中
+radio-card-like = 好き
+radio-card-dislike = 聴きたくない
+radio-card-more = 似た曲をもっと
+radio-card-saved = 記録済み
+radio-card-like-hint = この番組で好きな曲に指定。もう一度押すと取り消せます
+radio-card-dislike-hint = 聴きたくない曲として記録してスキップ
+radio-card-more-hint = アシスタントが次に選曲を調整する際の参考にします。もう一度押すと取り消せます
+radio-card-next = このあと
 
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------

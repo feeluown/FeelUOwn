@@ -455,6 +455,19 @@ radio-program-last = Last song · Stops at the end
 radio-program-ended = Radio ended
 radio-program-next = Up next · { $title } by { $artist }
 radio-program-stop = End radio
+radio-card-title = Desktop radio card
+radio-card-hide = Hide the card and keep playing
+radio-card-live = On air
+radio-card-paused = Paused
+radio-card-loading = Loading
+radio-card-like = Like
+radio-card-dislike = Dislike
+radio-card-more = More like this
+radio-card-saved = Noted
+radio-card-like-hint = Like this song for this program. Click again to undo.
+radio-card-dislike-hint = Mark this song as disliked and skip it now
+radio-card-more-hint = Save this song as a reference for the assistant’s next adjustment. Click again to undo.
+radio-card-next = Up next
 
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------

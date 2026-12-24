@@ -453,6 +453,19 @@ radio-program-last = 最后一首 · 播完停止
 radio-program-ended = 电台已结束
 radio-program-next = 下一首　{ $title } · { $artist }
 radio-program-stop = 结束电台
+radio-card-title = 桌面电台卡片
+radio-card-hide = 隐藏卡片，继续播放
+radio-card-live = 直播中
+radio-card-paused = 已暂停
+radio-card-loading = 加载中
+radio-card-like = 喜欢
+radio-card-dislike = 不想听
+radio-card-more = 多来点这种
+radio-card-saved = 已记录
+radio-card-like-hint = 标记为本次电台喜欢的歌曲，再点一次可撤销
+radio-card-dislike-hint = 记录这首歌不想听，并立即跳过
+radio-card-more-hint = 记录这首歌，供助手下次调台时参考。再点一次可撤销
+radio-card-next = 接下来
 
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------

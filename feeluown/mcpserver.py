@@ -386,6 +386,8 @@ def radio_get_state() -> dict[str, Any]:
 
     Status describes the curated program. A provider's own radio can still
     be playing when status is idle. Only an active program accepts steer or stop.
+    Events include explicit liked, disliked and more_like_this feedback for
+    this program. A skip or playback failure alone does not imply dislike.
     Read before writing. Only played events count toward listening order.
     """
     app = _require_app()

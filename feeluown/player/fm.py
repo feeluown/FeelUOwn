@@ -47,6 +47,7 @@ class FM:
         # A client can start a program from an ordinary queue. Its version
         # must already reflect any changes made while matching songs.
         self._revision = uuid4().hex
+        self._feedback_revision = 0
         pl.mode_changed.connect(self._on_playlist_mode_changed)
         pl.eof_reached.connect(self._on_playlist_eof_reached)
         pl.cleared.connect(self._discard_curated_radio)
@@ -73,6 +74,12 @@ class FM:
 
     @property
     def state_version(self):
+        # New feedback invalidates an assistant's pending selection, but must
+        # not invalidate a pending EOF for the same song and queue.
+        return f"{self._queue_version}-{self._feedback_revision}"
+
+    @property
+    def _queue_version(self):
         # next() moves the cursor before media preparation emits song_changed.
         return f"{self._revision}-{self._playlist.current_song_index()}"
 
@@ -129,6 +136,20 @@ class FM:
             if not self._has_active_curated_radio:
                 raise RuntimeError("No active curated radio")
             self._set_curated_songs(songs_with_reasons, title, intent)
+
+    def give_curated_feedback(self, radio, song, kind, enabled=True):
+        """Apply feedback only to the program and song the listener saw."""
+        with self._playlist.queue_transaction():
+            if (
+                radio is not self._curated_radio or not self._has_active_curated_radio
+                or song is None or song != self._playlist.current_song
+            ):
+                return
+            radio.set_feedback(song, kind, enabled)
+            self._feedback_revision += 1
+            if kind == "disliked" and enabled:
+                self._playlist.advance()
+            self.curated_radio_changed.emit()
 
     def _set_curated_songs(self, songs_with_reasons, title, intent):
         assert self._curated_radio is not None
@@ -196,12 +217,12 @@ class FM:
         elif self._has_active_curated_radio:
             # MPV can signal EOF on its thread while the queue lock is held.
             self._app.task_mgr.loop.call_soon_threadsafe(
-                self._finish_if_current, self.state_version
+                self._finish_if_current, self._queue_version
             )
 
     def _finish_if_current(self, version):
         with self._playlist.queue_transaction():
-            if version == self.state_version:
+            if version == self._queue_version:
                 self.stop_curated()
 
     def _on_play_model_handling(self, model):

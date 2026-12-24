@@ -1,6 +1,7 @@
 import logging
 from PyQt6.QtWidgets import QSizePolicy, QSplitter, QVBoxLayout
 
+from feeluown.gui.components.desktop_radio import DesktopRadioCard
 from feeluown.gui.widgets.separator import Separator
 from feeluown.gui.widgets.settings import SettingsDialog
 from feeluown.gui.widgets.messageline import MessageLine
@@ -38,6 +39,7 @@ class Ui:
                 self.ai_chat_overlay.hide()
         self.lyric_window = LyricWindow(self._app)
         self.lyric_window.hide()
+        self.radio_card = DesktopRadioCard(app)
         self.playlist_overlay = PlaylistOverlay(app, parent=app)
         self.nowplaying_overlay = NowplayingOverlay(app, parent=app)
 

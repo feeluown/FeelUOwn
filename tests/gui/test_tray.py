@@ -3,7 +3,9 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QWidget
 
 from feeluown.gui import tray as tray_module
+from feeluown.gui.components.desktop_radio import DesktopRadioCard
 from feeluown.i18n import t
+from feeluown.player import CuratedRadio, State
 
 
 @pytest.fixture
@@ -53,3 +55,34 @@ def test_macos_tray_distinguishes_lyric_activation_from_dock_reopen(
     tray.on_app_state_changed(Qt.ApplicationState.ApplicationActive)
     app_mock.show.assert_called_once()
     app_mock.activateWindow.assert_called_once()
+
+
+def test_desktop_radio_is_available_only_during_a_program(
+    qtbot, app_mock, lyric_window, song, song1
+):
+    app_mock.fm.curated_radio = None
+    app_mock.player.state = State.playing
+    app_mock.player.current_metadata = {}
+    app_mock.playlist.current_song = song
+    app_mock.fm.candidates.list_candidates.return_value = [song1]
+    card = app_mock.ui.radio_card = DesktopRadioCard(app_mock)
+    qtbot.addWidget(card)
+    tray = tray_module.Tray(app_mock)
+    menu = tray.contextMenu()
+    action = next(a for a in menu.actions() if a.text() == t("radio-card-title"))
+    assert not action.isVisible()
+
+    radio = CuratedRadio(app_mock.playlist, app_mock.player)
+    app_mock.fm.curated_radio = radio
+    radio.update([(song, "Piano intro")], title="Midnight")
+    menu.aboutToShow.emit()
+    assert action.isVisible()
+    action.trigger()
+    assert card.isVisible() and action.isChecked()
+    card.close()
+    assert not action.isChecked() and radio.active
+    app_mock.fm.stop_curated.assert_not_called()
+
+    radio.finish()
+    menu.aboutToShow.emit()
+    assert not action.isVisible()

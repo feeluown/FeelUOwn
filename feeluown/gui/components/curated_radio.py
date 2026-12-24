@@ -1,5 +1,5 @@
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
 
 from feeluown.gui.widgets.labels import ElidedLineLabel
 from feeluown.gui.widgets.textbtn import TextButton
@@ -31,15 +31,19 @@ def _remaining(upcoming):
 class CuratedRadioView(QWidget):
     """Show a finite program and its controls above the playback queue."""
 
-    def __init__(self, fm, parent=None):
+    def __init__(self, app, parent=None):
         super().__init__(parent)
-        self._fm = fm
+        self._fm = app.fm
         self._title = ElidedLineLabel()
         self._remaining = ElidedLineLabel()
         self._next = ElidedLineLabel()
         self._reason = ElidedLineLabel()
         self._stop = TextButton(t("radio-program-stop"))
-        self._stop.clicked.connect(fm.stop_curated)
+        self._stop.clicked.connect(self._fm.stop_curated)
+        self._desktop = TextButton(t("radio-card-title"))
+        self._desktop.setCheckable(True)
+        self._desktop.clicked.connect(app.ui.radio_card.setVisible)
+        app.ui.radio_card.visibility_changed.connect(self._desktop.setChecked)
         self.setup_ui()
         self.hide()
 
@@ -54,7 +58,11 @@ class CuratedRadioView(QWidget):
         font = self._title.font()
         font.setBold(True)
         self._title.setFont(font)
-        layout.addWidget(self._stop, alignment=Qt.AlignmentFlag.AlignLeft)
+        actions = QHBoxLayout()
+        actions.addWidget(self._desktop)
+        actions.addWidget(self._stop)
+        actions.addStretch()
+        layout.addLayout(actions)
 
     def refresh(self, on_queue_tab):
         radio = self._fm.curated_radio
@@ -76,5 +84,6 @@ class CuratedRadioView(QWidget):
         self._next.setVisible(bool(upcoming))
         self._reason.set_src_text(reason)
         self._reason.setVisible(bool(reason))
+        self._desktop.setVisible(radio.active)
         self._stop.setVisible(radio.active)
         self.show()
