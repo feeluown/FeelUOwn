@@ -1,10 +1,11 @@
 import asyncio
+import threading
 
 import pytest
 
 from feeluown import mcpserver
 from feeluown.excs import ProviderIOError
-from feeluown.library import BriefSongModel, SimpleSearchResult
+from feeluown.library import BriefSongModel, Library, Provider, SimpleSearchResult
 from feeluown.mcpserver import RadioSong, radio_apply, radio_get_state
 from feeluown.player import FM, PlaybackMode, Playlist
 from feeluown.serializers import serialize
@@ -109,40 +110,26 @@ async def test_concurrent_steer_checks_version_at_commit(
 
 
 @pytest.mark.asyncio
-async def test_concurrent_programs_share_provider_search_limits(app, mocker):
-    starts = []
-    saturated, release = asyncio.Event(), asyncio.Event()
-    app.library.set_providers_standby(["fake"])
+async def test_one_song_can_search_four_sources_in_parallel(app, mocker):
+    app.library = Library()
+    barrier = threading.Barrier(4, timeout=2)
 
-    async def search(keyword, source_in):
-        starts.append((asyncio.get_running_loop().time(), source_in))
-        if len(starts) == 3:
-            saturated.set()
-        await release.wait()
-        yield SimpleSearchResult(q=keyword)
+    def search(keyword, **kwargs):
+        # No source can return until all four searches are in flight.
+        barrier.wait()
+        return SimpleSearchResult(q=keyword)
 
-    mocker.patch.object(app.library, "a_search", search)
-    version = radio_get_state()["state_version"]
-    songs = [RadioSong(f"Song {i}", "Artist") for i in range(4)]
-    first = asyncio.create_task(radio_apply("start", version, songs[:1]))
-    second = asyncio.create_task(radio_apply("start", version, songs[1:]))
-    try:
-        await asyncio.wait_for(saturated.wait(), timeout=2)
-        first.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await first
-        # The cancelled caller's provider search is still running. The fourth
-        # search must wait even after the next start interval has elapsed.
-        await asyncio.sleep(0.1)
-        assert len(starts) == 3
-    finally:
-        release.set()
-        await second
+    for i in range(4):
+        provider = mocker.Mock(spec=Provider, identifier=f"source-{i}")
+        provider.search.side_effect = search
+        app.library.register(provider)
 
-    # Only the second request should fall back to the next provider.
-    assert [sources for _, sources in starts] == [["fake"]] * 4 + [["ekaf"]] * 3
-    times = [start for start, _ in starts]
-    assert all(b - a >= 0.04 for a, b in zip(times, times[1:]))
+    result = await radio_apply(
+        "start", radio_get_state()["state_version"], [RadioSong("One", "Artist")]
+    )
+    assert result["code"] == "NO_MATCHES"
+    assert not barrier.broken
+    assert all(provider.search.call_count == 1 for provider in app.library.list())
 
 
 @pytest.mark.asyncio
@@ -154,23 +141,34 @@ async def test_radio_apply_advertises_song_limit():
 
 @pytest.mark.asyncio
 async def test_search_concurrency_and_order(app, song1, mocker):
-    running = peak = 0
+    starts = []
+    saturated, release = asyncio.Event(), asyncio.Event()
 
     async def search(title, artists_name):
-        nonlocal running, peak
-        running += 1
-        peak = max(peak, running)
-        await asyncio.sleep(0)
-        running -= 1
+        starts.append(asyncio.get_running_loop().time())
+        if len(starts) == 3:
+            saturated.set()
+        await release.wait()
         return BriefSongModel(source="fake", identifier=title, title=title)
 
     search_mock = mocker.patch.object(
         app.library, "a_match_song_by_metadata", side_effect=search
     )
     songs = [RadioSong(f"Song {i}", "Artist") for i in range(10)]
-    result = await radio_apply("start", radio_get_state()["state_version"], songs)
+    request = asyncio.create_task(
+        radio_apply("start", radio_get_state()["state_version"], songs)
+    )
+    try:
+        await asyncio.wait_for(saturated.wait(), timeout=2)
+        # The fourth song must wait for a slot even after the next interval.
+        await asyncio.sleep(0.1)
+        assert len(starts) == 3
+    finally:
+        release.set()
+        result = await request
+
     assert result["ok"]
-    assert 1 < peak <= 3
+    assert all(b - a >= 0.04 for a, b in zip(starts, starts[1:]))
     assert [s.title for s in app.fm.candidates.list_candidates()] == [
         song.title for song in songs
     ]

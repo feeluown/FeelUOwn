@@ -475,9 +475,9 @@ async def radio_apply(
     if not songs:
         return {"ok": False, "code": "INVALID_SONGS"}
 
-    # Keep one batch from queuing all its songs ahead of other clients.
-    # Library also limits the actual provider searches across batches.
-    limit = asyncio.Semaphore(3)
+    # Limit songs per program. Each song can search all its sources in parallel.
+    song_slots = asyncio.Semaphore(3)
+    start_lock = asyncio.Lock()
 
     async def resolve_song(requested: RadioSong):
         if requested.model is not None:
@@ -490,7 +490,10 @@ async def radio_apply(
             return None
         if not requested.title.strip() or not requested.artists_name.strip():
             return None
-        async with limit:
+        async with song_slots:
+            # Stagger starts without holding the lock during the search.
+            async with start_lock:
+                await asyncio.sleep(0.05)
             try:
                 return await app.library.a_match_song_by_metadata(
                     requested.title.strip(), requested.artists_name.strip()
