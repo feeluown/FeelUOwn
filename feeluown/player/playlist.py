@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import random
-from dataclasses import dataclass
 from enum import IntEnum, Enum
 from typing import Optional, Sequence, TYPE_CHECKING
 from threading import RLock
@@ -94,15 +93,6 @@ class PlaylistPlayModelStage(IntEnum):
     load_media = 50
 
 
-@dataclass
-class PlaylistSnapshot:
-    songs: DedupList
-    shuffled: Optional[list]
-    bad_songs: DedupList
-    current_song: Optional[SongModel]
-    playback_mode: PlaybackMode
-
-
 class Playlist:
     def __init__(
         self,
@@ -176,8 +166,11 @@ class Playlist:
         self.songs_reordered = Signal()  # ()
         self.cleared = Signal()
         self.external_play_requested = Signal()
-        # User actions, distinct from queue refreshes and automatic advances.
-        self.song_removed = Signal()
+        # songs_removed(index, count) also fires on model upgrades and clears.
+        # Report the actual song separately only for explicit user removals,
+        # so radio feedback excludes automatic queue maintenance.
+        self.song_removed_by_user = Signal()  # (song)
+        # Automatic advances and playback failures do not count as skips.
         self.song_skipped = Signal()
         self.song_play_failed = Signal()
         # .. versionadded:: 3.9.0
@@ -363,11 +356,12 @@ class Playlist:
             self._queue_insert(index + 1, song)
             self.songs_added.emit(index + 1, 1)
 
-    def remove_no_lock(self, song):
+    def remove_no_lock(self, song) -> bool:
         try:
             index = self._queue.index(song)
         except ValueError:
             logger.debug("Remove failed: {} not in playlist".format(song))
+            return False
         else:
             if self._current_song is None:
                 self._queue_remove(song)
@@ -389,7 +383,7 @@ class Playlist:
                         "Can't remove the last song in fm mode, will play next"
                     )
                     self._next_no_lock()
-                    return
+                    return False
                 else:
                     self._queue_remove(song)
                     self.set_existing_song_as_current_song(next_song)
@@ -399,19 +393,21 @@ class Playlist:
             logger.debug("Remove {} from player playlist".format(song))
         if song in self._bad_songs:
             self._bad_songs.remove(song)
+        return True
 
-    def remove(self, song):
+    def remove(self, song, *, by_user=False):
         """Remove song from playlist. O(n)
 
         If song is current song, remove the song and play next. Otherwise,
         just remove it.
+
+        Set by_user only for an explicit remove command, such as a click
+        in the queue. Switching providers also removes songs internally.
         """
         with self._queue_lock:
-            if song not in self._queue:
-                return
-            self.remove_no_lock(song)
-            if song not in self._queue:
-                self.song_removed.emit(song)
+            removed = self.remove_no_lock(song)
+            if removed and by_user:
+                self.song_removed_by_user.emit(song)
 
     def _replace_song_no_lock(self, model, umodel):
         index = self._queue.index(model)
@@ -439,39 +435,6 @@ class Playlist:
         """Prevent a late upgrade or media lookup from restarting playback."""
         for name in (TASK_PLAY_MODEL, TASK_SET_CURRENT_MODEL):
             self._app.task_mgr.get_or_create(name).cancel()
-
-    def snapshot(self) -> PlaylistSnapshot:
-        """Capture both the library order and the actual playback order."""
-        with self._queue_lock:
-            return PlaylistSnapshot(
-                self._songs[:],
-                self._shuffled_songs[:] if self._shuffled_songs is not None else None,
-                self._bad_songs[:], self.current_song, self.playback_mode,
-            )
-
-    def restore(self, snapshot: PlaylistSnapshot):
-        """Keep a still-playing anchor, otherwise continue after it."""
-        self.playback_mode = snapshot.playback_mode
-        with self._queue_lock:
-            keep = (self.current_song is not None
-                    and self.current_song == snapshot.current_song)
-            if not keep:
-                self.cancel_pending_playback()
-                if self.current_song is not None:
-                    self._app.player.stop()
-            self._songs = snapshot.songs
-            self._shuffled_songs = snapshot.shuffled
-            self._queue = (self._shuffled_songs if self._shuffled_songs is not None
-                           else self._songs)
-            self._bad_songs = snapshot.bad_songs
-            self._current_song = snapshot.current_song
-            self.songs_reordered.emit(0, len(self._queue))
-            if keep:
-                return
-            target = self._get_next_song_no_lock()
-            self.set_existing_song_as_current_song(target)
-        if target is not None:
-            self._app.player.resume()
 
     def list(self):
         """Get all songs in playlists"""

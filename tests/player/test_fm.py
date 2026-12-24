@@ -19,6 +19,20 @@ def test_fm_activate_and_deactivate(app_mock, song, mocker):
     assert app_mock.playlist.mode is PlaylistMode.normal
 
 
+def test_finite_fm_only_calls_its_handler_until_mode_exit(app_mock, mocker):
+    app_mock.playlist = pl = Playlist(app_mock)
+    fm = FM(app_mock)
+    on_eof = mocker.Mock()
+    fm.activate_finite(on_eof=on_eof)
+    pl.next()
+    on_eof.assert_called_once_with()
+    app_mock.task_mgr.get_or_create.assert_not_called()
+
+    pl.mode = PlaylistMode.normal
+    pl.next()
+    on_eof.assert_called_once_with()
+
+
 def test_when_playlist_fm_mode_exited(app_mock, song, mocker):
     mock_fetch = mocker.MagicMock()
     app_mock.playlist = Playlist(app_mock)

@@ -8,7 +8,7 @@ from uuid import uuid4
 from feeluown.library import BriefSongModel
 from feeluown.utils.dispatch import Signal
 
-from .playlist import PlaylistMode, PlaylistSnapshot
+from .playlist import PlaylistMode
 
 if TYPE_CHECKING:
     from feeluown.app import App
@@ -21,7 +21,6 @@ def _key(song):
 
 @dataclass
 class _Session:
-    original: PlaylistSnapshot | None
     title: str = ""
     intent: str = ""
     active: bool = True
@@ -31,7 +30,14 @@ class _Session:
 
 
 class RadioProgram:
-    """A listening session survives its curator disconnecting."""
+    """Manage one externally curated program independently of the client.
+
+    RadioProgram uses FM's finite mode to play a fixed sequence. FM handles
+    station changes and routes the end of the queue here. Playlist holds the
+    only copy of the playback queue, so steering replaces its upcoming songs
+    in place. The program keeps the intent, selection notes and listening
+    history available to the next client, even after playback ends.
+    """
 
     def __init__(self, app: "App"):
         self._app = app
@@ -51,7 +57,7 @@ class RadioProgram:
         pl.play_model_handling.connect(self._touch)
         pl.song_changed.connect(self._touch)
         pl.song_changed_v2.connect(self._song_changed)
-        pl.song_removed.connect(self._removed)
+        pl.song_removed_by_user.connect(self._removed)
         pl.song_skipped.connect(self._skipped)
         pl.song_play_failed.connect(self._failed)
         app.player.media_loaded.connect(self._loaded)
@@ -99,7 +105,6 @@ class RadioProgram:
             "status": status,
             "current_song": self._describe(pl.current_song) if pl.current_song else None,
             "queue_remaining": remaining if session is None else len(upcoming),
-            "can_restore": session is not None and session.original is not None,
             "title": session.title if session else "",
             "intent": session.intent if session else "",
             "upcoming": [self._describe(song) for song in upcoming],
@@ -111,8 +116,6 @@ class RadioProgram:
             return "SESSION_INACTIVE"
         if expected_version != self.state_version:
             return "CONFLICT"
-        if action == "restore" and not (self._session and self._session.original):
-            return "NO_SNAPSHOT"
         return None
 
     def apply(self, action, expected_version, tracks=(), title=None, intent=None):
@@ -121,17 +124,13 @@ class RadioProgram:
             error = self.check(action, expected_version)
             if error:
                 return {"ok": False, "code": error}
-            if action == "stop":
-                self.stop()
-            elif action == "restore":
-                self.restore()
-            else:
+            if action != "stop":
                 return self._program(action, tracks, title, intent)
+            self.stop()
             return {"ok": True, "state_version": self.state_version}
 
     def _program(self, action, tracks, title, intent):
         pl = self._playlist
-        fm = self._app.fm
         # Entering FM from shuffle switches back to the original order.
         songs = pl.list_unshuffled()
         start = songs.index(pl.current_song) + 1 if pl.current_song is not None else 0
@@ -151,12 +150,8 @@ class RadioProgram:
             return {"ok": False, "code": "NO_MATCHES", "results": results}
 
         if action == "start":
-            ordinary = self._session is None and not fm.is_active
-            original = pl.snapshot() if len(pl) and ordinary else None
-            if fm.is_active:
-                fm.deactivate()
-            fm.activate(None, reset=False)
-            self._session = _Session(original)
+            self._app.fm.activate_finite(on_eof=self._on_eof)
+            self._session = _Session()
         session = self._session
         assert session is not None
         if title is not None:
@@ -170,30 +165,21 @@ class RadioProgram:
             self._app.player.resume()
         return {"ok": True, "results": results, "state_version": self.state_version}
 
-    def on_eof(self):
+    def _on_eof(self):
         # EOF can arrive on the MPV thread while the playlist lock is held.
         self._app.task_mgr.loop.call_soon_threadsafe(
             self.apply, "stop", self.state_version
         )
 
     def stop(self):
-        if self._session is None or not self.is_active:
+        if self._session is None or not self._session.active:
             return
+        # Mark the session as ended before leaving FM so its history survives.
         self._session.active = False
         self._loading = None
         self._playlist.cancel_pending_playback()
-        self._leave_program()
+        self._app.fm.deactivate()
         self._playlist.set_current_song_none()
-
-    def restore(self):
-        if self._session is None or self._session.original is None:
-            return
-        snapshot = self._session.original
-        if self.is_active:
-            self._app.fm.deactivate()
-        else:
-            self._detach()
-        self._playlist.restore(snapshot)
 
     def _detach(self):
         self._session = self._loading = None
@@ -202,14 +188,9 @@ class RadioProgram:
     def discard(self):
         """An explicit change of queue or station supersedes the program."""
         if self.is_active:
-            self._leave_program()
+            self._app.fm.deactivate()
         elif self._session is not None:
             self._detach()
-
-    def _leave_program(self):
-        if self._playlist.list_fm_candidates():
-            self._playlist.replace_fm_candidates([])
-        self._app.fm.deactivate()
 
     def _mode_changed(self, mode):
         if self._session and (mode is PlaylistMode.fm or self.is_active):

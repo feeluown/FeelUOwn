@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Callable
 
 import asyncio
 import inspect
@@ -7,7 +7,6 @@ import logging
 from feeluown.excs import ProviderIOError
 from feeluown.player import PlaylistMode
 from feeluown.player.fm_candidates import FMCandidateManager
-from feeluown.player.radio_program import RadioProgram
 from feeluown.i18n import t
 
 if TYPE_CHECKING:
@@ -17,18 +16,12 @@ logger = logging.getLogger(__name__)
 
 
 class FM:
-    """FM
+    """Manage FM mode and what happens when the playlist runs out of songs.
 
-    We can activate/deactivate playlist fm mode throught this FM manager.
-    We also listen to playlist mode changed signal, when playlist exit
-    fm mode, we will do some cleaning so that fm is completely deactivated.
-
-    .. note::
-
-        In fact, FM and playlist are a whole. Seperating them brings
-        more clear API, which also cause some problems. For example,
-        others can deactivate fm mode through playlist or FM, which
-        maybe a bit confusing.
+    A continuous station supplies a function to fetch more songs. A finite
+    station supplies its own end-of-queue handler. The playlist owns the
+    queue in both cases. Leaving FM mode disconnects the handler and cancels
+    outstanding fetches, even if the playlist changed mode directly.
     """
 
     def __init__(self, app: "App"):
@@ -40,17 +33,16 @@ class FM:
         self._fetch_task = None
         self._fetch_songs_task_name = "fm-fetch-songs"
         self._fetch_songs_func = None  # fn(number_to_fetch)
+        self._on_finite_eof: Callable[[], None] | None = None
         self._minimum_per_fetch = 3
         self.candidates = FMCandidateManager(app)
-        self.program = RadioProgram(app)
 
         self._app.playlist.mode_changed.connect(self._on_playlist_mode_changed)
 
     def activate(self, fetch_songs_func, reset=True):
-        """change playlist mode to fm
+        """Start a continuous station that fetches songs on demand.
 
-        :param fetch_songs_func: None for a finite program, otherwise
-            `func(minimum, *args, **kwargs): -> list`
+        :param fetch_songs_func: `func(minimum, *args, **kwargs): -> list`
             or `async func(minimum, *args, **kwargs): -> list`
             please ensure that fetch_songs_func can receive keyword arguments,
             we may send some keyword args(such as timeout) in the future.
@@ -61,37 +53,45 @@ class FM:
         .. versionadded:: 3.7.11
            The *reset* parameter.
         """
-        if self.program.is_active:
-            self.program.discard()
+        if self._on_finite_eof is not None:
+            self.deactivate()
         if self.is_active:
-            logger.warning("fm already actiavted")
+            logger.warning("FM already activated")
             return
         self._fetch_songs_func = fetch_songs_func
-        self._app.playlist.eof_reached.connect(self._on_playlist_eof_reached)
+        self._app.playlist.eof_reached.connect(self._fetch_more_songs)
         self._app.playlist.mode = PlaylistMode.fm
         if reset is True:
             self._app.playlist.clear()
             self._app.playlist.next()
             self._app.player.resume()
-        logger.info("fm mode actiavted")
+        logger.info("FM mode activated")
+
+    def activate_finite(self, *, on_eof: Callable[[], None]):
+        """Keep the current song and let the caller supply the upcoming tracks.
+
+        Call on_eof when the last track ends. The caller decides how to
+        finish the session and when to deactivate FM.
+        """
+        if self.is_active:
+            self.deactivate()
+        self._on_finite_eof = on_eof
+        self._app.playlist.eof_reached.connect(on_eof)
+        self._app.playlist.mode = PlaylistMode.fm
 
     def deactivate(self):
-        """deactivate fm mode"""
-        self._app.playlist.mode = PlaylistMode.normal
+        """Leave FM mode, dropping any unplayed part of a finite station."""
+        pl = self._app.playlist
+        if self._on_finite_eof is not None and pl.list_fm_candidates():
+            pl.replace_fm_candidates([])
+        pl.mode = PlaylistMode.normal
 
     @property
     def is_active(self):
-        """if fm mode is still active
-
-        We can only activate fm mode by using `activate` method, but we can
-        deactivate it through `deactivate` method or `playlist.mode.setter`.
-        """
+        """Whether the playlist is in FM mode, regardless of the station."""
         return self._app.playlist.mode is PlaylistMode.fm
 
-    def _on_playlist_eof_reached(self):
-        if self._fetch_songs_func is None:
-            self.program.on_eof()
-            return
+    def _fetch_more_songs(self):
         if self._fetch_task is not None:
             return
 
@@ -108,11 +108,11 @@ class FM:
     def _on_playlist_mode_changed(self, mode):
         if mode is PlaylistMode.fm:
             return
-        self._on_playlist_fm_mode_exited()
-
-    def _on_playlist_fm_mode_exited(self):
-        """when playlist fm mode exited,"""
-        self._app.playlist.eof_reached.disconnect(self._on_playlist_eof_reached)
+        if self._on_finite_eof is not None:
+            self._app.playlist.eof_reached.disconnect(self._on_finite_eof)
+            self._on_finite_eof = None
+        else:
+            self._app.playlist.eof_reached.disconnect(self._fetch_more_songs)
         self._fetch_songs_func = None
         if self._fetch_task is not None:
             self._fetch_task.cancel()

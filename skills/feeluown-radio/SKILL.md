@@ -1,6 +1,6 @@
 ---
 name: feeluown-radio
-description: Curate, start, adjust, or end a finite radio program in FeelUOwn using its MCP tools. Use for requests such as “给我开个电台”, “接着播”, “按刚才第二首的感觉调台”, “回到原队列”, or questions about the current program and its listening history.
+description: Curate, start, adjust, or end a finite radio program in FeelUOwn using its MCP tools. Use for requests such as “给我开个电台”, “接着播”, “按刚才第二首的感觉调台”, “结束电台”, or questions about the current program and its listening history.
 ---
 
 # FeelUOwn radio
@@ -30,9 +30,10 @@ JSON from `provider_search` in `model`. Never invent provider identifiers.
 Keep version qualifiers such as Live and give a short musical reason for each
 transition. Match the user's language.
 
-Use `start` for a new program. The current song continues. For example, after
-reading the version, call `radio_apply` with these arguments, substituting it
-for the placeholder.
+Use `start` to switch to radio. The current song continues and the program
+replaces the upcoming queue. FeelUOwn does not save the previous queue.
+After reading the version, substitute it for the placeholder in this example
+and call `radio_apply`.
 
 ```json
 {
@@ -49,8 +50,8 @@ for the placeholder.
 
 - Use `steer` only for an active program. Send the entire desired upcoming
   sequence, including tracks to keep. Omit title or intent to preserve it.
-- Use `stop` to end the program. Use `restore` only when requested and
-  `can_restore` is true. Both actions take the version and no tracks.
+- Use `stop` with the version and no tracks to end playback and discard the
+  remaining program tracks.
 - On `CONFLICT`, read again and reconsider the user's latest action. Never
   replay a stale write automatically. On `SESSION_INACTIVE`, leave the new
   queue alone. Avoid using playlist tools to bypass these checks.

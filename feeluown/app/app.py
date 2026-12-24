@@ -19,6 +19,7 @@ from feeluown.player import (
     Playlist,
     LiveLyric,
     FM,
+    RadioProgram,
     Player,
     RecentlyPlayed,
     PlayerPositionDelegate,
@@ -107,6 +108,7 @@ class App:
         self.playlist = Playlist(self, audio_select_policy=config.AUDIO_SELECT_POLICY)
         self.live_lyric = LiveLyric(self)
         self.fm = FM(self)
+        self.radio_program = RadioProgram(self)
         self.recently_played = RecentlyPlayed(self.playlist)
 
         # TODO: initialization should be moved into initialize

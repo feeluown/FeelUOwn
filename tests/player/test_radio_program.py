@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from feeluown.player import FM, PlaybackMode, Playlist, PlaylistMode
+from feeluown.player import FM, PlaybackMode, Playlist, PlaylistMode, RadioProgram
 from feeluown.task import TaskManager
 from feeluown.utils.dispatch import Signal
 
@@ -15,11 +15,12 @@ def app(app_mock, song, song1, song2):
     app_mock.playlist = Playlist(app_mock, [song, song1, song2])
     app_mock.playlist._current_song = song1
     app_mock.fm = FM(app_mock)
+    app_mock.radio_program = RadioProgram(app_mock)
     return app_mock
 
 
 def start(app, *songs):
-    program = app.fm.program
+    program = app.radio_program
     result = program.apply(
         "start", program.state_version,
         [(s, f"reason for {s.title}") for s in songs],
@@ -29,7 +30,7 @@ def start(app, *songs):
     return program
 
 
-def test_steer_and_restore_preserve_current_song(app, song, song1, song2, song3):
+def test_start_and_steer_preserve_current_song(app, song, song1, song2, song3):
     pl = app.playlist
     program = start(app, song3)
     assert pl.playback_mode is PlaybackMode.sequential
@@ -43,18 +44,13 @@ def test_steer_and_restore_preserve_current_song(app, song, song1, song2, song3)
     assert state["events"] == []
     assert state["title"] == "Night train"
     assert state["upcoming"][0]["reason"] == "softer"
-    assert state["can_restore"]
-    assert program.apply("restore", state["state_version"])["ok"]
-    assert pl.current_song == song1
-    assert pl.playback_mode is PlaybackMode.loop
-    assert program.get_state()["status"] == "idle"
     app.player.play.assert_not_called()
     app.player.stop.assert_not_called()
     app.player.resume.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_short_program_ends_and_can_be_restored(app, song, song1, song2, song3):
+async def test_program_ends_with_listening_history(app, song, song1, song3):
     app.task_mgr.loop = asyncio.get_running_loop()
     pl = app.playlist
     program = start(app, song3)
@@ -66,20 +62,19 @@ async def test_short_program_ends_and_can_be_restored(app, song, song1, song2, s
     await asyncio.sleep(0)
     assert not app.fm.is_active
     state = program.get_state()
-    assert state["status"] == "ended" and state["can_restore"]
+    assert state["status"] == "ended"
+    assert state["upcoming"] == []
     assert state["events"][0]["song"]["identifier"] == song3.identifier
     app.player.stop.assert_called_once()
     app.show_msg.assert_not_called()
-    program.restore()
-    assert pl.list() == [song, song1, song2]
-    assert pl.current_song == song2
-    assert not program.get_state()["can_restore"]
+    assert pl.list() == [song, song1, song3]
+    assert pl.current_song is None
 
 
 def test_user_feedback_and_actual_listening_order(app, song2, song3, ekaf_song0):
     pl = app.playlist
     program = start(app, song3, song2, ekaf_song0)
-    pl.remove(song2)
+    pl.remove(song2, by_user=True)
     pl.set_current_song_with_media(song3, object())
     assert [x["type"] for x in program.get_state()["events"]] == ["removed"]
     app.player.media_loaded.emit()
@@ -97,29 +92,28 @@ def test_user_feedback_and_actual_listening_order(app, song2, song3, ekaf_song0)
     assert events[-1]["song"]["reason"] == "quiet"
 
 
-def test_new_queue_revokes_program_and_snapshot(app, song, song3):
+def test_new_queue_revokes_program(app, song, song3):
     program = start(app, song3)
     version = program.state_version
     app.playlist.set_models([song])
-    assert not program.get_state()["can_restore"]
+    assert program.get_state()["status"] == "idle"
     assert program.apply("steer", version, [(song3, "")])["code"] == "SESSION_INACTIVE"
     assert app.playlist.list() == [song]
     assert app.playlist.mode is PlaylistMode.normal
 
 
-def test_restore_uses_saved_shuffle_order(app, song, song1, song2, song3, mocker):
+def test_stop_discards_upcoming_songs_even_from_shuffle(app, song, song1, song3, mocker):
     pl = app.playlist
     mocker.patch("feeluown.player.playlist.random.shuffle", lambda seq: seq.reverse())
     pl.playback_mode = PlaybackMode.random
     pl._current_song = song1
     program = start(app, song3)
-    pl.next()
-    program.restore()
+    assert pl.list() == [song, song1, song3]
+    program.stop()
+    assert pl.current_song is None
     assert pl.playback_mode is PlaybackMode.random
-    assert pl.list() == [song2, song1, song]
-    assert pl.current_song == song
-    pl.playback_mode = PlaybackMode.loop
-    assert pl.list() == [song, song1, song2]
+    assert pl.list_unshuffled() == [song, song1]
+    assert pl.list() == [song1, song]
 
 
 @pytest.mark.asyncio
@@ -135,12 +129,13 @@ async def test_play_candidate_then_external_song(
     await pl.a_play_model(ekaf_brief_song0)
     app.player.media_loaded.emit()
     state = program.get_state()
-    assert state["status"] == "active" and state["can_restore"]
+    assert state["status"] == "active"
+    assert [event["type"] for event in state["events"]] == ["played"]
     assert state["events"][0]["song"]["reason"] == f"reason for {ekaf_brief_song0.title}"
     assert pl.list_fm_candidates() == [song3]
     await pl.a_play_model(song2)
     state = program.get_state()
-    assert state["status"] == "idle" and not state["can_restore"]
+    assert state["status"] == "idle"
     assert pl.list() == [song, song1, ekaf_song0, song2]
 
 
@@ -156,6 +151,23 @@ async def test_failed_track_cannot_restart_stopped_program(app, song2, song3):
     assert state["events"][0]["type"] == "play_failed"
     assert state["queue_remaining"] == 0
     assert pl.current_song is None
+
+
+def test_switch_to_continuous_fm_drops_only_unplayed_tracks(
+    app, song, song1, song3, mocker
+):
+    program = start(app, song3)
+    fetch = mocker.Mock()
+    app.fm.activate(fetch, reset=False)
+    assert app.fm.is_active
+    assert program.get_state()["status"] == "idle"
+    assert app.playlist.current_song == song1
+    assert app.playlist.list() == [song, song1]
+    app.playlist.next()
+    app.task_mgr.get_or_create.return_value.bind_blocking_io.assert_called_once_with(
+        fetch, 3
+    )
+    app.task_mgr.loop.call_soon_threadsafe.assert_not_called()
 
 
 @pytest.mark.asyncio

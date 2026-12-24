@@ -79,6 +79,23 @@ def test_remove_song(mocker, pl, song, song1, song2):
     assert pl.current_song == song1
 
 
+def test_only_successful_user_removals_report_feedback(pl, song1, song2, mocker):
+    rows_removed = mocker.Mock()
+    user_removed = mocker.Mock()
+    pl.songs_removed.connect(rows_removed)
+    pl.song_removed_by_user.connect(user_removed)
+
+    pl.remove(song1)
+    pl.remove(song1, by_user=True)  # Already absent.
+    rows_removed.assert_called_once_with(1, 1)
+    user_removed.assert_not_called()
+
+    pl.add(song2)
+    pl.remove(song2, by_user=True)
+    pl.clear()
+    user_removed.assert_called_once_with(song2)
+
+
 @pytest.mark.asyncio
 async def test_set_current_song_with_media(pl, song2):
     """
@@ -383,10 +400,12 @@ async def test_playlist_resumed_from_eof_reached(app_mock, song, mocker,
 async def test_playlist_remove_current_song(pl, song1, mocker):
     # Remove the current song, and it is the last song in the playlist.
     mock_emit = mocker.patch.object(pl.eof_reached, 'emit')
+    user_removed = mocker.patch.object(pl.song_removed_by_user, 'emit')
     pl.mode = PlaylistMode.fm
     pl._current_song = song1
-    pl.remove(song1)
+    pl.remove(song1, by_user=True)
     assert mock_emit.called
+    user_removed.assert_not_called()
 
 
 @pytest.mark.asyncio

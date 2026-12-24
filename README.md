@@ -23,7 +23,7 @@ FeelUOwn 是一个稳定、用户友好以及高度可定制的音乐播放器�
 - 可玩性强：
   - 提供基于 TCP 的交互控制协议
   - 提供 MCP Server（实验性功能），可对播放器/资源能力进行程序化控制
-  - 让外部助手[编排电台](skills/feeluown-radio/SKILL.md)，关掉对话后继续听，随时在播放队列中结束或返回
+  - 让外部助手[编排电台](skills/feeluown-radio/SKILL.md)，关掉对话后继续听，随时在播放队列中结束电台
   - 基于文本的歌单，方便与朋友分享、设备之间同步
   - 支持基于 Python 的配置文件 `.fuorc`，类似 `.vimrc` 和 `.emacs`
 

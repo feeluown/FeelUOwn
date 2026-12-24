@@ -224,7 +224,7 @@ class MediaButtonsV2(QWidget):
     def _on_remove_and_play_next(self):
         current_song = self._app.playlist.current_song
         if current_song:
-            self._app.playlist.remove(current_song)
+            self._app.playlist.remove(current_song, by_user=True)
 
     def on_video_format_changed(self, video_format):
         if video_format is None:

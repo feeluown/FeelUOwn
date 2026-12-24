@@ -453,7 +453,6 @@ radio-program-last = 最后一首 · 播完停止
 radio-program-ended = 电台已结束
 radio-program-next = 下一首　{ $title } · { $artist }
 radio-program-stop = 结束电台
-radio-program-restore = 回到原队列
 
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------

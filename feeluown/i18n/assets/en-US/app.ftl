@@ -455,7 +455,6 @@ radio-program-last = Last track · Stops at the end
 radio-program-ended = Radio ended
 radio-program-next = Up next · { $title } by { $artist }
 radio-program-stop = End radio
-radio-program-restore = Restore queue
 
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------

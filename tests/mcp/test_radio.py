@@ -6,7 +6,7 @@ from feeluown import mcpserver
 from feeluown.excs import ProviderIOError
 from feeluown.library import BriefSongModel, SimpleSearchResult
 from feeluown.mcpserver import RadioTrack, radio_apply, radio_get_state
-from feeluown.player import FM, Playlist
+from feeluown.player import FM, Playlist, RadioProgram
 from feeluown.serializers import serialize
 
 
@@ -17,6 +17,7 @@ def app(app_mock, library, mocker, song):
     app_mock.playlist = Playlist(app_mock, [song])
     app_mock.playlist._current_song = song
     app_mock.fm = FM(app_mock)
+    app_mock.radio_program = RadioProgram(app_mock)
     mocker.patch.object(mcpserver, "get_app", return_value=app_mock)
     return app_mock
 
@@ -47,21 +48,20 @@ async def test_mixed_program_without_internal_ai(app, song, song2, provider, moc
     assert state["state_version"] == result["state_version"]
     assert (await radio_apply("stop", state["state_version"]))["ok"]
     assert radio_get_state()["status"] == "ended"
-    assert (await radio_apply("restore", radio_get_state()["state_version"]))["ok"]
+    assert app.playlist.current_song is None
     assert app.playlist.list() == [song]
 
 
 @pytest.mark.asyncio
 async def test_invalid_and_missing_tracks_do_not_replace_queue(app, song, mocker):
     search = mocker.patch.object(
-        app.library, "a_match_song_by_name", side_effect=ProviderIOError()
+        app.library, "a_match_song_by_metadata", side_effect=ProviderIOError()
     )
     version = radio_get_state()["state_version"]
     tracks = [RadioTrack("Missing", "Artist"), RadioTrack(model={})]
     assert (await radio_apply("steer", version, tracks))["code"] == "SESSION_INACTIVE"
     assert (await radio_apply("start", version, []))["code"] == "INVALID_TRACKS"
     assert (await radio_apply("start", version, tracks * 11))["code"] == "INVALID_TRACKS"
-    assert (await radio_apply("restore", version))["code"] == "NO_SNAPSHOT"
     search.assert_not_called()
     result = await radio_apply("start", version, tracks)
     assert result["code"] == "NO_MATCHES"
@@ -82,7 +82,7 @@ async def test_concurrent_steer_checks_version_at_commit(
         await release.wait()
         return song3
 
-    mocker.patch.object(app.library, "a_match_song_by_name", slow)
+    mocker.patch.object(app.library, "a_match_song_by_metadata", slow)
     await radio_apply("start", radio_get_state()["state_version"],
                       [RadioTrack(model=serialize("python", song1))])
     version = radio_get_state()["state_version"]
@@ -111,7 +111,7 @@ async def test_search_concurrency_and_order(app, mocker):
         running -= 1
         return BriefSongModel(source="fake", identifier=title, title=title)
 
-    mocker.patch.object(app.library, "a_match_song_by_name", search)
+    mocker.patch.object(app.library, "a_match_song_by_metadata", search)
     tracks = [RadioTrack(f"Song {i}", "Artist") for i in range(10)]
     await radio_apply("start", radio_get_state()["state_version"], tracks)
     assert 1 < peak <= 3

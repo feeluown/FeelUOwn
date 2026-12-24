@@ -70,8 +70,8 @@ class PlaylistOverlay(QWidget):
         self._shadow_width = 15
         self._view_options = dict(row_height=60, no_scroll_v=False)
         self._player_playlist_view = PlayerPlaylistView(self._app, **self._view_options)
-        self._program_view = RadioProgramView(app.fm.program, self)
-        app.fm.program.changed.connect(self._update_program, aioqueue=True)
+        self._program_view = RadioProgramView(app.radio_program, self)
+        app.radio_program.changed.connect(self._update_program, aioqueue=True)
 
         # AutoFillBackground should be disabled for PlaylistOverlay so that shadow
         # effects can be simulated. AutoFillBackground should be enabled for tabbar.

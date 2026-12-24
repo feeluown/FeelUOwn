@@ -453,7 +453,6 @@ radio-program-last = 最後の曲 · 再生後に停止
 radio-program-ended = ラジオが終了しました
 radio-program-next = 次の曲　{ $title } · { $artist }
 radio-program-stop = ラジオを終了
-radio-program-restore = 元のキューに戻る
 
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------

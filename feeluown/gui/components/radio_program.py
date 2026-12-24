@@ -1,5 +1,5 @@
 from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QHBoxLayout, QSizePolicy, QVBoxLayout, QWidget
+from PyQt6.QtWidgets import QSizePolicy, QVBoxLayout, QWidget
 
 from feeluown.gui.widgets.labels import ElidedLineLabel
 from feeluown.gui.widgets.textbtn import TextButton
@@ -39,9 +39,7 @@ class RadioProgramView(QWidget):
         self._next = ElidedLineLabel()
         self._reason = ElidedLineLabel()
         self._stop = TextButton(t("radio-program-stop"))
-        self._restore = TextButton(t("radio-program-restore"))
         self._stop.clicked.connect(program.stop)
-        self._restore.clicked.connect(program.restore)
         self.setup_ui()
         self.hide()
 
@@ -56,11 +54,7 @@ class RadioProgramView(QWidget):
         font = self._title.font()
         font.setBold(True)
         self._title.setFont(font)
-        actions = QHBoxLayout()
-        actions.addWidget(self._stop)
-        actions.addWidget(self._restore)
-        actions.addStretch()
-        layout.addLayout(actions)
+        layout.addWidget(self._stop, alignment=Qt.AlignmentFlag.AlignLeft)
 
     def refresh(self, on_queue_tab):
         state = self._program.get_state()
@@ -83,5 +77,4 @@ class RadioProgramView(QWidget):
         self._reason.set_src_text(reason)
         self._reason.setVisible(bool(reason))
         self._stop.setVisible(active)
-        self._restore.setVisible(state["can_restore"])
         self.show()

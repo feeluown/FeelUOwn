@@ -350,12 +350,12 @@ def radio_get_state() -> dict[str, Any]:
 
     Read before writing. Only played events count toward listening order.
     """
-    return _require_app().fm.program.get_state()
+    return _require_app().radio_program.get_state()
 
 
 @mcp.tool()
 async def radio_apply(
-    action: Literal["start", "steer", "stop", "restore"],
+    action: Literal["start", "steer", "stop"],
     expected_version: str,
     tracks: list[RadioTrack] | None = None,
     title: str | None = None,
@@ -363,16 +363,16 @@ async def radio_apply(
 ) -> dict[str, Any]:
     """Apply a finite program using the state_version from radio_get_state.
 
-    start keeps the current song and saves the ordinary queue. steer replaces
-    only upcoming tracks of an active program. For either, supply 1-20 ordered
+    start switches to radio, keeping the current song and replacing the upcoming
+    queue. steer revises an active program. For either, supply 1-20 ordered
     tracks with title and artists_name or a song model from provider_search,
     plus optional reason. Results are in input order. Matching does not check
-    media availability. stop ends playback. restore returns to the saved queue.
+    media availability. stop ends playback and drops unplayed program tracks.
     On CONFLICT read the state again before deciding what to do.
     """
     app = _require_app()
-    program = app.fm.program
-    if action in ("stop", "restore"):
+    program = app.radio_program
+    if action == "stop":
         return program.apply(action, expected_version)
     error = program.check(action, expected_version)
     if error:
@@ -395,7 +395,7 @@ async def radio_apply(
             return None
         async with limit:
             try:
-                return await app.library.a_match_song_by_name(
+                return await app.library.a_match_song_by_metadata(
                     track.title.strip(), track.artists_name.strip()
                 )
             except (ProviderIOError, asyncio.TimeoutError):

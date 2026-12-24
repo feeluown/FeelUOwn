@@ -252,10 +252,18 @@ class Library:
             logger.exception(f"get standby:{standby} media failed")
         return media
 
-    async def a_match_song_by_name(
+    async def a_match_song_by_metadata(
         self, title: str, artists_name: str
     ) -> Optional[BriefSongModel]:
-        """Resolve a suggestion without stripping recording/version qualifiers."""
+        """Find a provider song from a title and artist names alone.
+
+        Recommendations from an external assistant and plain-text playlists
+        often lack provider IDs. Reuse the standby search across providers,
+        but require both fields to match after normalizing case and whitespace.
+        Keep version qualifiers such as "Live" to avoid substituting a different
+        recording. Return None if no match is found. Playback checks media
+        availability separately.
+        """
         def normalize(value):
             return " ".join(value.split()).casefold()
 
