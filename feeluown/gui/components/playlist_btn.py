@@ -28,7 +28,7 @@ class PlaylistButton(SelfPaintAbstractSquareButton):
         playlist_overlay = self._app.ui.playlist_overlay
 
         if not playlist_overlay.isVisible():
-            width = max(self._app.width() // 4, 330)
+            width = min(self._app.width(), max(self._app.width() // 4, 330))
             x = self._app.width() - width
             height = self._app.height()
             playlist_overlay.setGeometry(x, 0, width, height)

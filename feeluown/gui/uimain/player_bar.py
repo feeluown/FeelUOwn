@@ -2,7 +2,7 @@ import logging
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QPainter
+from PyQt6.QtGui import QPainter, QPalette
 from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QVBoxLayout, QSizePolicy,
 )
@@ -69,7 +69,10 @@ class PlayerControlPanel(QFrame):
         _button_width = 36
 
         # initialize sub widgets
-        self._layout = QHBoxLayout(self)
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(0)
+        self._listening = False
 
         self.media_btns = MediaButtonsV2(
             app=self._app, spacing=8, button_width=_button_width, parent=self
@@ -153,68 +156,110 @@ class PlayerControlPanel(QFrame):
         self.progress_slider.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
         )
-        self._sub_layout = QVBoxLayout()
-        self._sub_top_layout = QHBoxLayout()
-        self._progress_v_layout = QVBoxLayout()
-        self._cover_v_layout = QVBoxLayout()
+        self._layout.addLayout(self._browser_row())
 
-        # add space to make top layout align with progress slider
-        self._sub_top_layout.addSpacing(3)
-        self._sub_top_layout.addWidget(self.song_title_label)
-        self._sub_top_layout.addSpacing(14)
-        self._sub_top_layout.addWidget(self.song_source_label)
-        self._sub_top_layout.addStretch()
-        self._sub_top_layout.addSpacing(10)
-        self._sub_top_layout.addWidget(self.like_btn)
-        self._sub_top_layout.addSpacing(8)
-        self._sub_top_layout.addWidget(self.mv_btn)
-        self._sub_top_layout.addSpacing(8)
-        self._sub_top_layout.addWidget(self.toggle_lyric_btn)
-        self._sub_top_layout.addSpacing(8)
-        self._sub_top_layout.addWidget(self.toggle_watch_btn)
-        self._sub_top_layout.addSpacing(3)
+    def _browser_row(self):
+        info = QHBoxLayout()
+        info.setSpacing(0)
+        info.addSpacing(3)
+        info.addWidget(self.song_title_label)
+        info.addSpacing(14)
+        info.addWidget(self.song_source_label)
+        info.addStretch()
+        info.addSpacing(10)
+        info.addWidget(self.like_btn)
+        for button in (self.mv_btn, self.toggle_lyric_btn, self.toggle_watch_btn):
+            info.addSpacing(8)
+            info.addWidget(button)
+        info.addSpacing(3)
 
-        self._sub_layout.addSpacing(3)
-        self._sub_layout.addStretch(0)
-        self._sub_layout.addLayout(self._sub_top_layout)
-        self._sub_layout.addStretch(0)
-        self._sub_layout.addWidget(self.progress_slider)
-        self._sub_layout.addStretch(0)
+        middle = QVBoxLayout()
+        middle.setSpacing(0)
+        middle.addSpacing(3)
+        middle.addStretch()
+        middle.addLayout(info)
+        middle.addStretch()
+        middle.addWidget(self.progress_slider)
+        middle.addStretch()
 
-        self._progress_v_layout.addStretch(0)
-        self._progress_v_layout.addWidget(self.position_label)
-        self._progress_v_layout.addSpacing(3)
-        self._progress_v_layout.addWidget(self.duration_label)
-        self._progress_v_layout.addStretch(0)
+        times = QVBoxLayout()
+        times.setSpacing(0)
+        times.addStretch()
+        times.addWidget(self.position_label)
+        times.addSpacing(3)
+        times.addWidget(self.duration_label)
+        times.addStretch()
 
-        # Put the cover_label in a vboxlayout and add strech around it,
-        # so that cover_label's sizehint is respected.
-        self._cover_v_layout.addStretch(0)
-        self._cover_v_layout.addWidget(self.cover_label)
-        self._cover_v_layout.addStretch(0)
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        row.addSpacing(20)
+        row.addWidget(self.media_btns)
+        row.addSpacing(20)
+        row.addWidget(self.volume_btn)
+        row.addSpacing(38)
+        row.addWidget(self.cover_label)
+        row.addSpacing(10)
+        row.addLayout(middle, 1)
+        row.addSpacing(14)
+        row.addLayout(times)
+        row.addSpacing(18)
+        row.addWidget(self.playlist_btn)
+        row.addSpacing(18)
+        return row
 
-        self._layout.addSpacing(20)
-        self._layout.addWidget(self.media_btns)
-        self._layout.addSpacing(20)
-        self._layout.addWidget(self.volume_btn)
-        self._layout.addSpacing(38)
-        self._layout.addLayout(self._cover_v_layout)
-        self._layout.addSpacing(10)
-        self._layout.addLayout(self._sub_layout)
-        self._layout.setStretchFactor(self._sub_layout, 1)
-        self._layout.addSpacing(14)
-        self._layout.addLayout(self._progress_v_layout)
-        self._layout.addStretch(0)
-        self._layout.addSpacing(18)
-        self._layout.addWidget(self.playlist_btn)
-        self._layout.addSpacing(18)
-        self._layout.setSpacing(0)
-        self._layout.setContentsMargins(0, 0, 0, 0)
+    def set_listening(self, enabled, compact=False):
+        """Reflow the same transport controls without rebinding player signals."""
+        self._listening = enabled
+        self.media_btns.set_transport_spacing(20 if compact else 8)
+        while self._layout.count():
+            self._layout.takeAt(0)
+        for widget in (self.cover_label, self.song_title_label, self.song_source_label,
+                       self.like_btn, self.mv_btn, self.toggle_lyric_btn,
+                       self.toggle_watch_btn):
+            widget.setVisible(not enabled)
+        if not enabled:
+            self.like_btn.setParent(self)
+            self.song_source_label.setParent(self)
+            self.song_source_label.setForegroundRole(QPalette.ColorRole.WindowText)
+            self._layout.addLayout(self._browser_row())
+            self.like_btn.show()
+            self.song_source_label.show()
+            self.song_source_label.set_compact(self.width() < 840)
+            return
+
+        row = QHBoxLayout()
+        row.setSpacing(0)
+        row.addSpacing(12 if compact else 20)
+        if not compact:
+            row.addWidget(self.media_btns)
+            row.addSpacing(20)
+            row.addWidget(self.volume_btn)
+            row.addSpacing(30)
+        row.addWidget(self.position_label)
+        row.addSpacing(8 if compact else 12)
+        row.addWidget(self.progress_slider, 1)
+        row.addSpacing(8 if compact else 14)
+        row.addWidget(self.duration_label)
+        if not compact:
+            row.addSpacing(18)
+            row.addWidget(self.playlist_btn)
+        row.addSpacing(12 if compact else 18)
+        self._layout.addLayout(row)
+        if compact:
+            controls = QHBoxLayout()
+            row.setAlignment(Qt.AlignmentFlag.AlignTop)
+            controls.setContentsMargins(16, 0, 16, 14)
+            controls.addWidget(self.volume_btn)
+            controls.addStretch()
+            controls.addWidget(self.media_btns)
+            controls.addStretch()
+            controls.addWidget(self.playlist_btn)
+            self._layout.addLayout(controls)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        # Keep the source switcher accessible when the title needs more room.
-        self.song_source_label.set_compact(event.size().width() < 840)
+        if not self._listening:
+            self.song_source_label.set_compact(event.size().width() < 840)
 
     def on_metadata_changed(self, metadata):
         metadata = metadata or {}
@@ -244,8 +289,7 @@ class PlayerControlPanel(QFrame):
             self.media_btns.toggle_video_btn.show()
 
     def show_nowplaying_overlay(self):
-        self._app.ui.nowplaying_overlay.show()
-        self._app.ui.nowplaying_overlay.raise_()
+        self._app.ui.nowplaying_overlay.open()
 
 
 class TopPanel(QFrame):
@@ -260,3 +304,13 @@ class TopPanel(QFrame):
         self.setFixedHeight(64)
 
         self._layout.addWidget(self.pc_panel)
+
+    def set_listening(self, enabled, compact=False):
+        # The wide row must not clamp a one-step resize to the mini width.
+        self.setSizePolicy(
+            QSizePolicy.Policy.Ignored if enabled else QSizePolicy.Policy.Preferred,
+            QSizePolicy.Policy.Fixed,
+        )
+        self.setFixedHeight(80 if compact else 64)
+        self.setStyleSheet("TopPanel { background: palette(base); }" if enabled else "")
+        self.pc_panel.set_listening(enabled, compact)

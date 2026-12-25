@@ -1,238 +1,420 @@
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QEvent, QSize, Qt
-from PyQt6.QtGui import QResizeEvent, QIcon
-from PyQt6.QtWidgets import (
-    QHBoxLayout,
-    QVBoxLayout,
-    QWidget,
-    QTabBar,
-    QStackedWidget,
-    QSplitter,
-    QPushButton,
-)
+from PyQt6.QtCore import QByteArray, QSize, Qt
+from PyQt6.QtGui import QAction, QFont, QKeySequence, QPalette, QShortcut
+from PyQt6.QtWidgets import QMenu, QStackedWidget, QWidget
 
-from feeluown.i18n import t
-from feeluown.gui.components import PlayerProgressSliderAndLabel
-from feeluown.gui.components.btns import MediaButtonsV2
+from feeluown.gui.components.menu import SongMenuInitializer
 from feeluown.gui.components.nowplaying import (
     NowplayingArtwork,
-    NowplayingLyricView,
     NowplayingCommentListView,
-    NowplayingPlayerPlaylistView,
     NowplayingSimilarSongsView,
 )
-from feeluown.gui.components.line_song import TwoLineSongLabel
-from feeluown.gui.helpers import set_default_font_families, esc_hide_widget
+from feeluown.gui.components.nowplaying_lyrics import NowplayingLyricView
+from feeluown.gui.helpers import set_default_font_families
+from feeluown.gui.widgets.labels import ElidedLineLabel
+from feeluown.gui.widgets.nowplaying import NowPlayingButton, NowPlayingLayout
+from feeluown.i18n import t
+from feeluown.library import fmt_artists_names
 
 if TYPE_CHECKING:
     from feeluown.app.gui_app import GuiApp
 
 
-class CtlButtons(QWidget):
-    def __init__(self, app: "GuiApp", parent: "PlayerPanel"):
-        super().__init__(parent=parent)
-        self._app = app
-
-        self.media_btns = MediaButtonsV2(app, button_width=36, parent=self)
-        self._layout = QHBoxLayout(self)
-        self._layout.setContentsMargins(0, 0, 0, 0)
-        self._layout.addWidget(self.media_btns)
-
-
-class PlayerPanel(QWidget):
-    def __init__(self, app: "GuiApp", parent=None):
-        super().__init__(parent=parent)
-        self._app = app
-        self.artwork_view = NowplayingArtwork(app, self)
-        self.title_label = TwoLineSongLabel(app, self)
-        self.ctl_btns = CtlButtons(app, parent=self)
-        self.progress = PlayerProgressSliderAndLabel(app, parent=self)
-
-        self.return_btn = QPushButton(self)
-        self.return_btn.setIcon(QIcon.fromTheme("go-previous"))
-        self.return_btn.setFlat(True)
-        self.return_btn.setFixedSize(36, 36)
-        self.return_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-
-        self._layout = QVBoxLayout(self)
-        self.setup_ui()
-
-        self.artwork_view.mv_btn.clicked.connect(self.play_mv)
-        self.ctl_btns.media_btns.toggle_video_btn.clicked.connect(
-            self.keep_and_enter_video_mode
-        )
-        self._app.player.media_loaded_v2.connect(self.on_media_loaded, aioqueue=True)
-        self._keep_video_mode = False
-
-    def setup_ui(self):
-        self._layout.setContentsMargins(0, 0, 11, 0)
-        self._layout.setSpacing(0)
-
-        header_layout = QHBoxLayout()
-        header_layout.addWidget(
-            self.return_btn,
-            alignment=Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft,
-        )
-        header_layout.addWidget(self.title_label)
-        dummy = QWidget()
-        dummy.setFixedSize(self.return_btn.size())
-        header_layout.addWidget(
-            dummy,
-            alignment=Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignRight,
-        )
-        self._layout.addLayout(header_layout)
-
-        # Put the cover_label in a vboxlayout and add strech around it,
-        # so that cover_label's sizehint is respected.
-        self._layout.addSpacing(20)
-        self._layout.addWidget(self.artwork_view)
-        self._layout.setStretch(self._layout.indexOf(self.artwork_view), 1)
-        self._layout.addSpacing(20)
-        self._layout.addStretch(0)
-        self._layout.addWidget(self.progress)
-        self._layout.addWidget(self.ctl_btns)
-
-    def play_mv(self):
-        self._app.playlist.set_current_model(self._app.playlist.current_song_mv)
-        self.enter_video_mode()
-
-    def keep_and_enter_video_mode(self):
-        self._keep_video_mode = True
-        self.enter_video_mode()
-
-    def unkeep_and_enter_cover_mode(self):
-        self._keep_video_mode = False
-        self.enter_cover_mode()
-
-    def enter_video_mode(self):
-        # FIXME: should call watch_mgr.set_mode
-        self._app.watch_mgr.exit_pip_mode()
-        self._app.watch_mgr.exit_fullwindow_mode()
-        video_widget = self._app.ui.mpv_widget
-        video_widget.overlay_auto_visible = True
-        if video_widget.parent() == self.artwork_view:
-            video_widget.show()
-            self.artwork_view.set_body(video_widget)
-        else:
-            with video_widget.change_parent():
-                # Remember always give video_widget a parent first and
-                # then show it. Otherwise, mpv may use its mpv-gui to show video,
-                # which causes the player crash.
-                self.artwork_view.set_body(video_widget)
-                video_widget.show()
-        self.ctl_btns.hide()
-        self.progress.hide()
-        video_widget.ctl_bar.clear_adhoc_btns()
-        exit_btn = video_widget.ctl_bar.add_adhoc_btn(t("movie-mode-exit"))
-        fullwindow_btn = video_widget.ctl_bar.add_adhoc_btn(t("fullscreen-window"))
-        exit_btn.clicked.connect(self.unkeep_and_enter_cover_mode)
-        fullwindow_btn.clicked.connect(
-            lambda: self._app.watch_mgr.enter_fullwindow_mode(
-                go_back=self.enter_video_mode
-            )
-        )
-
-    def enter_cover_mode(self):
-        self.artwork_view.set_body(None)
-        self.ctl_btns.show()
-        self.progress.show()
-
-    def showEvent(self, a0) -> None:
-        # When self is hidden, mpv_widget may be moved to somewhere else.
-        # If it is removed, enter cover mode.
-        if (
-            self._app.ui.mpv_widget.parent() != self.artwork_view
-            or self._app.player.video_format is None
-        ):
-            self.enter_cover_mode()
-        else:
-            self.enter_video_mode()
-        return super().showEvent(a0)
-
-    def sizeHint(self):
-        return QSize(500, 400)
-
-    def on_media_loaded(self, properties):
-        if bool(properties["video_format"]) is True:
-            if self._keep_video_mode:
-                self.enter_video_mode()
-        else:
-            self.enter_cover_mode()
-
-
 class NowplayingOverlay(QWidget):
+    """Use the main window for listening and leave its browser intact underneath."""
+
+    default_small_size = QSize(400, 500)
+
     def __init__(self, app: "GuiApp", parent=None):
-        super().__init__(parent=parent)
+        super().__init__(parent)
         self._app = app
-        self._app.installEventFilter(self)
+        self._bar = app.ui.player_bar
+        self._compact = False
+        self._reading = False
+        self._short_height = 0
+        self._browser_geometry = QByteArray()
+        self._small_geometry = QByteArray()
+        self._large_geometry = QByteArray()
+        self._has_lyrics = False
+        self._setup_ui()
+        app.player.metadata_changed.connect(self._on_metadata, aioqueue=True)
+        app.live_lyric.lyrics_changed.connect(self._on_lyrics, aioqueue=True)
+        app.live_lyric.line_changed.connect(self._on_line, aioqueue=True)
+        app.playlist.song_mv_changed.connect(self._on_mv, aioqueue=True)
+        # Reapplying the application stylesheet also resets label fonts.
+        app.theme_mgr.theme_changed.connect(self._reflow)
+        self._bar.accent_changed.connect(self._update_accent)
+        self._update_accent()
 
-        self._splitter = QSplitter(self)
-        self.player_panel = PlayerPanel(app, parent=self)
-        self.player_panel.return_btn.clicked.connect(self.hide)
-        self.stacked_widget = QStackedWidget(parent=self)
-        self.tabbar = QTabBar(self)
-
-        self.lyric_view = NowplayingLyricView(app)
-        self.comments_view = NowplayingCommentListView(app)
-        self.player_playlist_view = NowplayingPlayerPlaylistView(app)
-        self.similar_songs_view = NowplayingSimilarSongsView(app)
-        self.tabbar.addTab(t("track-lyrics"))
-        self.tabbar.addTab(t("track-hot-comments"))
-        self.tabbar.addTab(t("similar-tracks"))
-        self.tabbar.addTab(t("playlist"))
-        self.stacked_widget.addWidget(self.lyric_view)
-        self.stacked_widget.addWidget(self.comments_view)
-        self.stacked_widget.addWidget(self.similar_songs_view)
-        self.stacked_widget.addWidget(self.player_playlist_view)
-        self.stacked_widget.setCurrentIndex(0)
-
-        esc_hide_widget(self)
-        self.tabbar.currentChanged.connect(self.stacked_widget.setCurrentIndex)
-        self._layout = QHBoxLayout(self)
-        self.setup_ui()
-
-    def setup_ui(self):
-        set_default_font_families(self.comments_view)
-        self.tabbar.setDocumentMode(True)
-        self.tabbar.setShape(QTabBar.Shape.TriangularEast)
+    def _setup_ui(self):
+        self.setMinimumSize(NowPlayingLayout.min_width, NowPlayingLayout.min_height)
         self.setAutoFillBackground(True)
-        self.lyric_view.viewport().setAutoFillBackground(False)
-        self.comments_view.viewport().setAutoFillBackground(False)
-        self.player_playlist_view.viewport().setAutoFillBackground(False)
-        self.similar_songs_view.viewport().setAutoFillBackground(False)
+        self.setBackgroundRole(QPalette.ColorRole.Base)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
 
-        # Set contents margin explicitly.
-        self._splitter.setHandleWidth(0)
-        self._splitter.addWidget(self.player_panel)
-        self._splitter.addWidget(self.stacked_widget)
-        self._layout.setContentsMargins(20, 20, 20, 20)
-        self._layout.addWidget(self._splitter)
-        self._layout.addWidget(self.tabbar)
+        self.artwork = NowplayingArtwork(self._app, self)
+        self.title = ElidedLineLabel(parent=self)
+        self.subtitle = ElidedLineLabel(parent=self)
+        for label in (self.title, self.subtitle):
+            label.setTextFormat(Qt.TextFormat.PlainText)
+        self.subtitle.setForegroundRole(QPalette.ColorRole.PlaceholderText)
 
-    def showEvent(self, e):
-        self.resize(self._app.size())
-        super().showEvent(e)
-
-    def eventFilter(self, obj, event):
-        if self.isVisible() and obj is self._app and event.type() == QEvent.Type.Resize:
-            event = cast(QResizeEvent, event)
-            self.resize(event.size())
-        return False
-
-
-if __name__ == "__main__":
-    from PyQt6.QtWidgets import QWidget
-
-    from feeluown.gui.debug import simple_layout, mock_app
-    from feeluown.player import Metadata
-
-    with simple_layout(theme="dark") as layout, mock_app() as app:
-        app.playlist.list.return_value = []
-        app.size.return_value = QSize(600, 400)
-        widget = NowplayingOverlay(app, None)
-        widget.resize(600, 400)
-        widget.player_panel.title_label.on_metadata_changed(
-            Metadata(title="我和我的祖国", artists=["王菲"])
+        self.stacked_widget = QStackedWidget(self)
+        self.lyric_view = NowplayingLyricView(self._app)
+        self.comments_view = NowplayingCommentListView(self._app)
+        self.similar_songs_view = NowplayingSimilarSongsView(self._app)
+        self.similar_songs_view.play_song_needed.connect(self._app.playlist.play_model)
+        set_default_font_families(self.comments_view)
+        self.tabs = []
+        for view, key in (
+            (self.lyric_view, "track-lyrics"),
+            (self.comments_view, "track-hot-comments"),
+            (self.similar_songs_view, "similar-tracks"),
+        ):
+            self.stacked_widget.addWidget(view)
+            tab = NowPlayingButton(self, t(key), icon="tab")
+            tab.setCheckable(True)
+            tab.clicked.connect(lambda _, v=view: self._select(v))
+            self.tabs.append(tab)
+        self.tabs[0].setChecked(True)
+        self.back_btn = NowPlayingButton(
+            self, t("nowplaying-title"), icon="back", tooltip=t("nowplaying-back")
         )
-        layout.addWidget(widget)
+        self.back_btn.clicked.connect(self.dismiss)
+        self.size_btn = NowPlayingButton(
+            self, icon="compact", tooltip=t("nowplaying-mini")
+        )
+        self.size_btn.clicked.connect(self.toggle_size)
+        self.pin_btn = NowPlayingButton(self, icon="pin", tooltip=t("nowplaying-pin"))
+        self.pin_btn.setCheckable(True)
+        self.pin_btn.toggled.connect(self._set_pinned)
+        self.more_btn = NowPlayingButton(self, icon="more", tooltip=t("nowplaying-more"))
+        self.more_btn.clicked.connect(self._more_menu)
+        self.mv_btn = NowPlayingButton(self, "MV", tooltip=t("play-track-movie"))
+        self.mv_btn.clicked.connect(self._play_mv)
+        self.lyric_options = NowPlayingButton(
+            self, "Aa", icon="font", tooltip=t("lyric-font")
+        )
+        self.lyric_options.clicked.connect(self._lyric_menu)
+        self.line = NowPlayingButton(self, icon="line", tooltip=t("track-lyrics"))
+        self.line.clicked.connect(lambda: self._select(self.lyric_view))
+        self.collapse = NowPlayingButton(
+            self, icon="down", tooltip=t("nowplaying-cover")
+        )
+        self.collapse.clicked.connect(self.back)
+        for shortcut, callback in (
+            (QKeySequence(QKeySequence.StandardKey.ZoomIn), self.lyric_view.zoom_in),
+            (QKeySequence(QKeySequence.StandardKey.ZoomOut), self.lyric_view.zoom_out),
+            (QKeySequence("Ctrl+0"), self.lyric_view.reset_zoom),
+        ):
+            QShortcut(shortcut, self).activated.connect(callback)
+
+    def open(self):
+        if not self.isHidden():
+            return
+        self._browser_geometry = self._app.saveGeometry()
+        self._large_geometry = self._browser_geometry
+        self._app.ui.set_listening(True)
+        # Keep the original like and source controls, including their signal
+        # connections and the source switcher's context menu.
+        self._bar.like_btn.setParent(self)
+        self._bar.song_source_label.setParent(self)
+        self._on_metadata(self._app.player.current_metadata)
+        self._on_lyrics(*self._app.live_lyric.current_lyrics)
+        self._on_mv(self._app.playlist.current_song, self._app.playlist.current_song_mv)
+        self.setFocus()
+
+    def dismiss(self):
+        if self.isHidden():
+            return
+        if self._compact:
+            self._small_geometry = self._app.saveGeometry()
+        self.pin_btn.setChecked(False)
+        self._reading = False
+        self._short_height = 0
+        # Restore before exposing the browser so its hidden page never reflows
+        # at the small player's width (or loses its scroll position).
+        self.hide()
+        self._set_compact(False)
+        self._app.restoreGeometry(self._browser_geometry)
+        self._app.ui.set_listening(False)
+
+    def back(self):
+        if self._compact and self.stacked_widget.isVisible():
+            self._reading = False
+            if (
+                self._short_height
+                and self._app.height() == self.default_small_size.height()
+            ):
+                self._app.resize(self._app.width(), self._short_height)
+            self._short_height = 0
+            self._reflow()
+        else:
+            self.dismiss()
+
+    def toggle_size(self):
+        if self._compact:
+            self._small_geometry = self._app.saveGeometry()
+            self._app.restoreGeometry(self._large_geometry)
+        else:
+            self._large_geometry = self._app.saveGeometry()
+            if not self._small_geometry.isEmpty():
+                self._app.restoreGeometry(self._small_geometry)
+            else:
+                if self._app.isMaximized() or self._app.isFullScreen():
+                    self._app.showNormal()
+                self._app.resize(self.default_small_size)
+
+    def _set_pinned(self, enabled):
+        # Changing QWidget flags would hide and recreate the main window.
+        window = self._app.windowHandle()
+        assert window is not None
+        window.setFlag(Qt.WindowType.WindowStaysOnTopHint, enabled)
+
+    def dump_state(self):
+        browser = self._browser_geometry
+        small = self._small_geometry
+        if self.isHidden():
+            browser = self._app.saveGeometry()
+        elif self._compact:
+            small = self._app.saveGeometry()
+        return {
+            "browser": browser.toBase64().data().decode("ascii"),
+            "small": small.toBase64().data().decode("ascii"),
+        }
+
+    def apply_state(self, state):
+        if state.get("browser"):
+            self._app.restoreGeometry(
+                QByteArray.fromBase64(state["browser"].encode("ascii"))
+            )
+        if state.get("small"):
+            self._small_geometry = QByteArray.fromBase64(state["small"].encode("ascii"))
+
+    def _select(self, view):
+        self._reading = self._compact
+        if self._compact and self.height() < NowPlayingLayout.short_height:
+            self._short_height = self._app.height()
+            self._app.resize(self._app.width(), self.default_small_size.height())
+        self.stacked_widget.setCurrentWidget(view)
+        for i, tab in enumerate(self.tabs):
+            tab.setChecked(i == self.stacked_widget.currentIndex())
+        self._reflow()
+
+    def _on_metadata(self, metadata):
+        metadata = metadata or {}
+        title = metadata.get("title") or t("nowplaying-idle")
+        artists = fmt_artists_names(metadata.get("artists", []))
+        subtitle = "  ·  ".join(filter(None, (artists, metadata.get("album"))))
+        for label, text in ((self.title, title), (self.subtitle, subtitle)):
+            label.set_src_text(text)
+            label.setToolTip(text)
+
+    def _on_mv(self, _, mv):
+        self.mv_btn.setEnabled(mv is not None)
+        self._reflow()
+
+    def _on_lyrics(self, lyric, *_):
+        self._has_lyrics = bool(lyric and lyric.lines)
+        self._on_line(self._app.live_lyric.current_line)
+        self._reflow()
+
+    def _on_line(self, line):
+        self.line.setText(line.origin or t("track-lyrics"))
+
+    def _update_accent(self):
+        self.line.accent = self._bar.accent
+        self.line.update()
+
+    def _play_mv(self):
+        mv = self._app.playlist.current_song_mv
+        if mv is not None:
+            self._app.playlist.set_current_model(mv)
+            self.artwork.show_video()
+
+    def _lyric_menu(self):
+        menu = QMenu(self)
+        self._add_zoom_actions(menu)
+        menu.addSeparator()
+        self._desktop_lyrics_action(menu)
+        menu.exec(self.lyric_options.mapToGlobal(self.lyric_options.rect().bottomLeft()))
+        menu.deleteLater()
+
+    def _add_zoom_actions(self, menu):
+        menu.addAction(t("nowplaying-larger"), self.lyric_view.zoom_in)
+        menu.addAction(t("nowplaying-smaller"), self.lyric_view.zoom_out)
+        menu.addAction(t("nowplaying-reset"), self.lyric_view.reset_zoom)
+
+    def _desktop_lyrics_action(self, menu):
+        self._add_toggle(
+            menu,
+            t("tray-desktop-lyrics"),
+            self._bar.toggle_lyric_btn.click,
+            self._app.ui.lyric_window.isVisible(),
+        )
+
+    @staticmethod
+    def _add_toggle(menu, text, callback, checked):
+        action = QAction(text, menu)
+        action.setCheckable(True)
+        action.setChecked(checked)
+        action.triggered.connect(callback)
+        menu.addAction(action)
+
+    def _more_menu(self):
+        menu = QMenu(self)
+        if self._compact:
+            menu.addAction(t("nowplaying-back"), self.dismiss)
+            menu.addAction(
+                t("track-hot-comments"), lambda: self._select(self.comments_view)
+            )
+            menu.addAction(
+                t("similar-tracks"), lambda: self._select(self.similar_songs_view)
+            )
+            if self.lyric_view.isVisible():
+                self._add_zoom_actions(menu.addMenu(t("lyric-font")))
+            self._desktop_lyrics_action(menu)
+        else:
+            self._add_toggle(
+                menu, t("nowplaying-pin"), self.pin_btn.toggle, self.pin_btn.isChecked()
+            )
+        if self.mv_btn.isEnabled() and not self.mv_btn.isVisible():
+            menu.addAction(t("play-track-movie"), self._play_mv)
+        if self._app.player.video_format:
+            menu.addAction(t("show-track-movie"), self.artwork.show_video)
+        self._add_toggle(
+            menu,
+            t("nowplaying-watch"),
+            self._bar.toggle_watch_btn.click,
+            self._app.playlist.watch_mode,
+        )
+        song = self._app.playlist.current_song
+        if song:
+            menu.addSeparator()
+            initializer = SongMenuInitializer(self._app, song)
+            initializer.apply(menu, include_mv=False)
+        menu.exec(self.more_btn.mapToGlobal(self.more_btn.rect().bottomLeft()))
+        menu.deleteLater()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._reflow()
+
+    def _set_compact(self, compact):
+        self._compact = compact
+        self.lyric_view.set_compact(compact)
+        self.size_btn.symbol = "expand" if compact else "compact"
+        hint = t("nowplaying-expand" if compact else "nowplaying-mini")
+        self.size_btn.setToolTip(hint)
+        self.size_btn.setAccessibleName(hint)
+        self.size_btn.update()
+
+    def _reflow(self):
+        if self.isHidden():
+            return
+        w = self.width()
+        layout = NowPlayingLayout(
+            w,
+            self.height(),
+            has_lyrics=self._has_lyrics,
+            reading=self._reading,
+            lyrics_tab=self.stacked_widget.currentWidget() is self.lyric_view,
+        )
+        if self._compact != layout.compact:
+            self._set_compact(layout.compact)
+            self._app.ui.top_panel.set_listening(True, layout.compact)
+        self.stacked_widget.setGeometry(layout.panel)
+        self.stacked_widget.setVisible(layout.show_panel)
+        self.artwork.setGeometry(layout.cover)
+        self.line.centered = not layout.short
+        self.line.setGeometry(layout.line)
+        self.line.setVisible(not layout.line.isEmpty())
+        self._place_heading(layout)
+        self._place_actions(layout)
+
+    def _place_heading(self, layout):
+        centered = self._compact and not (layout.short or layout.show_panel)
+        align = (
+            Qt.AlignmentFlag.AlignCenter
+            if centered
+            else (Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
+        )
+        small = self.width() < 800 or layout.cover.width() < 275
+        title_size = (
+            18
+            if layout.short or (self._compact and layout.show_panel)
+            else (21 if small else 24)
+        )
+        for label, rect, size in (
+            (self.title, layout.title, title_size),
+            (self.subtitle, layout.subtitle, 13 if small and not centered else 15),
+        ):
+            label.setAlignment(align)
+            font = label.font()
+            font.setPixelSize(size)
+            if label is self.title:
+                font.setWeight(QFont.Weight.Bold)
+            label.setFont(font)
+            label.setGeometry(rect)
+
+    def _place_actions(self, layout):
+        w = self.width()
+        source = self._bar.song_source_label
+        like = self._bar.like_btn
+        self.back_btn.setVisible(not self._compact)
+        self.pin_btn.setVisible(self._compact)
+        self.collapse.setVisible(self._compact and layout.show_panel)
+        self.lyric_options.setVisible(not self._compact)
+        for tab in self.tabs:
+            tab.setVisible(not self._compact)
+        if self._compact:
+            self.mv_btn.hide()
+            self.size_btn.setGeometry(10, 7, 34, 34)
+            like.move(w - 113, 13)
+            self.pin_btn.setGeometry(w - 80, 8, 32, 32)
+            self.more_btn.setGeometry(w - 42, 8, 32, 32)
+            self.collapse.setGeometry(14, 47, w - 28, 66)
+            source_left, source_right, center = 50, w - 130, 24
+        else:
+            back_width = (
+                self.back_btn.fontMetrics().horizontalAdvance(self.back_btn.text()) + 43
+            )
+            self.back_btn.setGeometry(16, 12, back_width, 38)
+            self.size_btn.setGeometry(layout.split - 118, 14, 36, 34)
+            source_left, source_right, center = 31 + back_width, layout.split - 125, 31
+            self.lyric_options.setGeometry(w - 82, 12, 62, 38)
+            self._place_tabs(layout.split - 8, w - 80)
+            actions = layout.actions
+            start = actions.left() if layout.short else actions.right() - 105
+            y = actions.center().y()
+            show_mv = self.mv_btn.isEnabled() and (
+                layout.short or actions.width() >= 232
+            )
+            like.move(start + (0 if show_mv else 38), y - 11)
+            self.mv_btn.setGeometry(start + 32, y - 16, 36, 32)
+            self.mv_btn.setVisible(show_mv)
+            self.more_btn.setGeometry(start + 77, y - 16, 32, 32)
+        source.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+        source.set_compact(not self._compact and w < 840)
+        source.setGeometry(source_left, center - 7, source_right - source_left, 15)
+        source.show()
+        like.show()
+
+    def _place_tabs(self, left, right):
+        first = t("track-lyrics" if self._has_lyrics else "nowplaying-cover")
+        self.tabs[0].setText(first)
+        self.tabs[0].setToolTip(first)
+        self.tabs[0].setAccessibleName(first)
+        font = self.tabs[0].font()
+        font.setPixelSize(13 if self.width() < 750 else 14)
+        font.setWeight(QFont.Weight.DemiBold)
+        widths = []
+        for tab in self.tabs:
+            tab.setFont(font)
+            widths.append(tab.fontMetrics().horizontalAdvance(tab.text()))
+        padding = min(24, (right - left - sum(widths)) // len(widths))
+        for tab, width in zip(self.tabs, widths):
+            width += padding
+            tab.setGeometry(left, 12, width, 38)
+            left += width

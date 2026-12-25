@@ -231,6 +231,7 @@ class Browser:
         self._app.ui.right_panel.show_collection(coll)
 
     def on_history_changed(self):
+        self.ui.nowplaying_overlay.dismiss()
         self.ui.back_btn.setEnabled(self.can_back)
         self.ui.forward_btn.setEnabled(self.can_forward)
         self.ui.sidebar.sync_active_page(self.current_page or "")

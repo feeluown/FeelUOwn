@@ -22,6 +22,7 @@ from feeluown.gui.components.player_playlist import (
     FMCandidatePlaylistDelegate,
 )
 from feeluown.gui.widgets.textbtn import TextButton
+from feeluown.gui.widgets.selfpaint_btn import RightArrowButton
 from feeluown.gui.widgets.tabbar import TabBar
 from feeluown.gui.widgets.song_minicard_list import (
     SongMiniCardListView,
@@ -107,7 +108,14 @@ class PlaylistOverlay(QWidget):
         self._tabbar.setDocumentMode(True)
         self._tabbar.addTab(t("playlist"))
         self._tabbar.addTab(t("recently-played"))
-        self._layout.addWidget(self._tabbar)
+        self._close_btn = RightArrowButton(length=28)
+        self._close_btn.setToolTip(t("playlist-hide"))
+        self._close_btn.setAccessibleName(t("playlist-hide"))
+        self._close_btn.clicked.connect(self.hide)
+        header = QHBoxLayout()
+        header.addWidget(self._tabbar, 1)
+        header.addWidget(self._close_btn)
+        self._layout.addLayout(header)
         self._layout.addLayout(self._btn_layout)
         self._layout.addLayout(self._btn_layout2)
         self._layout.addWidget(self._curated_radio_view)
@@ -263,6 +271,8 @@ class PlaylistOverlay(QWidget):
 
     def showEvent(self, e):
         super().showEvent(e)
+        # On a small player the queue can cover the entire window.
+        self._close_btn.setVisible(self.x() < 100)
         self.show_tab(self._tabbar.currentIndex())
 
     def eventFilter(self, obj, event):
