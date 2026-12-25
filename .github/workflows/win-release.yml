@@ -31,7 +31,7 @@ jobs:
         python -m pip install --upgrade pip
         pip install pyinstaller
         pip install pyinstaller-versionfile
-        pip install -e .[qt,win32,battery,cookies,ytdl,ai]
+        pip install -e .[qt,win32,battery,cookies,ytdl,ai,mcpserver]
     - name: Download mpv-1.dll (x64)
       if: matrix.arch == 'x64'
       run: |
