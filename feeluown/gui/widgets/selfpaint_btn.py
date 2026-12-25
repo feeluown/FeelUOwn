@@ -20,7 +20,7 @@ from feeluown.gui.drawers import (
     AIIconDrawer,
 )
 from feeluown.gui.helpers import darker_or_lighter, painter_save
-from feeluown.gui.new_year import sunrise_color
+from feeluown.gui import festival
 
 
 def _is_test_env():
@@ -440,18 +440,19 @@ class PlayButton(SelfPaintAbstractSquareButton):
 
 
 class _PlaybackButton(SelfPaintAbstractSquareButton):
-    sunrise_role: str | None = None
+    festival_role: str | None = None
 
     def _prepare_painter(self, painter):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         color = None
-        if self.sunrise_role is not None and self.isEnabled():
+        role = self.festival_role
+        if role and festival.current and self.isEnabled():
             group = self.parentWidget()
             assert group is not None
-            color = sunrise_color(self.sunrise_role, self.palette(), group.underMouse())
-        if color is not None:
-            painter.setPen(color)
-            color.setAlphaF(0.12)
+            if role == "play" or group.underMouse():
+                color = festival.color(role, self.palette())
+                painter.setPen(color)
+                color.setAlphaF(0.12)
         self.paint_round_bg_when_hover(painter, color)
 
 

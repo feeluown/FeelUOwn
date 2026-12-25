@@ -11,7 +11,9 @@ from feeluown.gui.widgets.sidebar_icons import draw_collection_pixel_icon
 
 from feeluown.utils.aio import run_afn
 from feeluown.gui.widgets.volume_button import VolumeButton
-from feeluown.gui.widgets.progress_slider import ProgressSlider
+from feeluown.gui import festival
+from feeluown.gui.widgets.festival import draw_player_bar
+from feeluown.gui.widgets.progress_slider import MainProgressSlider
 from feeluown.gui.widgets.labels import ProgressLabel, DurationLabel
 from feeluown.gui.components import (
     LineSongLabel,
@@ -114,7 +116,7 @@ class PlayerControlPanel(QFrame):
         self.media_btns = MediaButtonsV2(
             app=self._app, spacing=8, button_width=_button_width, parent=self
         )
-        self.media_btns.setup_sunrise()
+        self.media_btns.setup_festival_colors()
         self.previous_btn = self.media_btns.previous_btn
         self.pp_btn = self.media_btns.pp_btn
         self.next_btn = self.media_btns.next_btn
@@ -128,7 +130,7 @@ class PlayerControlPanel(QFrame):
 
         self.playlist_btn.setObjectName("playlist_btn")
 
-        self.progress_slider = ProgressSlider(app=app, parent=self)
+        self.progress_slider = MainProgressSlider(app=app, parent=self)
 
         self.playlist_btn.setToolTip(t("playlist-show"))
 
@@ -168,6 +170,19 @@ class PlayerControlPanel(QFrame):
 
         self._setup_ui()
         self._update_accent()
+        app.player_pos_per300ms.changed.connect(self._twinkle)
+
+    def _twinkle(self, _):
+        if festival.current and self.isVisible() and self.isActiveWindow():
+            center = self.pp_btn.mapTo(self, self.pp_btn.rect().center())
+            self.update(center.x() - 40, center.y() - 28, 80, 56)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if festival.current:
+            center = self.pp_btn.mapTo(self, self.pp_btn.rect().center())
+            with QPainter(self) as painter:
+                draw_player_bar(painter, self.rect(), center, self.palette())
 
     def _update_accent(self):
         self.accent = cover_accent(self.cover_label.drawer.get_img(), self.palette())

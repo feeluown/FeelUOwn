@@ -295,7 +295,7 @@ search-box-tooltip =
     输入 >>> 前缀之后，可以执行 Python 代码
     输入 “==> 执迷不悔 | 王菲”，可以直接播放{ -track }
     输入 # 前缀之后，可以过滤表格内容
-    输入 > 前缀可以执行 fuo 命令（未实现，欢迎 PR）
+    输入 “> snow” 看飘雪，输入 “> fireworks” 放烟花，再按回车可重播
 search-box-ai-chat-hint = 输入 “=== 下雨天听点啥？”，可以和 AI 互动
 search-box-ai-chat-unavailable = AI 聊天功能不可用
 search-box-play-track = 尝试播放：{ $song }
@@ -649,6 +649,10 @@ fold-collapse = 收起
 fold-tooltip = { fold-expand }/{ fold-collapse }
 
 recommended-playlist = 推荐歌单
+festival-auto = 节日当天自动显示节日装饰
+festival-christmas = 圣诞快乐
+festival-new-year = { $year } 新年快乐
+festival-midnight = 这首歌的 { $time }，刚好是 { $year } 年的第一秒。
 recommended-daily-playlist = 每日推荐
 recommended-feelin-lucky = 随便听听
 recommended-videos = 瞅瞅

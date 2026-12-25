@@ -120,6 +120,8 @@ class GuiApp(App, QWidget):
         lyric = gui.get('lyric', {})
         local_storage = gui.get('browser', {}).get('local_storage', {})
         self.browser.local_storage = local_storage
+        self.ui.festival.last_shown = gui.get('festival_last_shown')
+        self.ui.festival.set_enabled(gui.get('festival_enabled', True))
         self.ui.lyric_window.apply_state(lyric)
         self.ui.radio_card.apply_state(gui.get('radio_card', {}))
         self.ui.nowplaying_overlay.apply_state(gui.get('nowplaying', {}))
@@ -127,6 +129,8 @@ class GuiApp(App, QWidget):
     def dump_state(self):
         state = super().dump_state()
         state['gui'] = {
+            'festival_enabled': self.ui.festival.enabled,
+            'festival_last_shown': self.ui.festival.last_shown,
             'lyric': self.ui.lyric_window.dump_state(),
             'radio_card': self.ui.radio_card.dump_state(),
             'nowplaying': self.ui.nowplaying_overlay.dump_state(),

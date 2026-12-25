@@ -6,6 +6,7 @@ from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QKeySequence, QPainter, QPalette, QPen
 from PyQt6.QtWidgets import QLineEdit, QSizePolicy
 
+from feeluown.gui import festival
 from feeluown.i18n import t
 from feeluown.library.text2song import create_dummy_brief_song
 from feeluown.fuoexec import fuoexec
@@ -18,6 +19,8 @@ _KeyPrefix = "search_"  # local storage key prefix
 KeySourceIn = _KeyPrefix + "source_in"
 KeyType = _KeyPrefix + "type"
 
+_CELEBRATIONS = {"> snow": festival.CHRISTMAS, "> fireworks": festival.NEW_YEAR}
+
 
 class MagicBox(QLineEdit):
     """Read user input, parse and execute
@@ -27,6 +30,7 @@ class MagicBox(QLineEdit):
 
     # this filter signal is designed for table (songs_table & albums_table)
     filter_text_changed = pyqtSignal(str)
+    celebration_requested = pyqtSignal(str)
 
     def __init__(self, app: "GuiApp", parent=None):
         super().__init__(parent)
@@ -136,7 +140,12 @@ class MagicBox(QLineEdit):
 
     def __on_return_pressed(self):
         text = self.text()
-        if text.startswith(">>> "):
+        celebration = _CELEBRATIONS.get(text.strip().lower())
+        if celebration:
+            self.celebration_requested.emit(celebration)
+            # Enter replays the effect. Typing replaces the command.
+            self.selectAll()
+        elif text.startswith(">>> "):
             self._exec_code(text[4:])
         elif text.startswith("---") or text.startswith("==="):
             if self._app.ui.ai_chat_overlay is not None:

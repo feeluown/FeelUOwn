@@ -322,7 +322,7 @@ search-box-tooltip =
         Input >>> prefix to execute Python code
         Input "==> Playing Without Regret | Faye Wong" to play a { -track } directly
         Input # prefix to filter table content
-        Input > prefix to execute fuo command (not implemented, PR welcome)
+        Type "> snow" or "> fireworks" for an animation. Press Enter again to replay.
 search-box-ai-chat-hint = Type "=== What should I listen to on a rainy day?" to chat with AI
 search-box-ai-chat-unavailable = AI chat is unavailable
 search-box-play-track = Try to play: { $song }
@@ -657,6 +657,10 @@ fold-expand = Expand
 fold-collapse = Collapse
 fold-tooltip = { fold-expand }/{ fold-collapse }
 recommended-playlist = Made for You
+festival-auto = Show decorations on holidays
+festival-christmas = Merry Christmas
+festival-new-year = Happy New Year { $year }
+festival-midnight = At { $time } in this song, { $year } began.
 recommended-daily-playlist = Daily Mixes
 recommended-feelin-lucky = Just listening
 recommended-videos = Take a look

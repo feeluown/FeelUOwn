@@ -89,6 +89,8 @@ class Panel(QWidget):
         self._h_layout.setSpacing(5)
         self._layout.addLayout(self._h_layout)
         self._h_layout.addWidget(self.header)
+        self.header_extra = QHBoxLayout()
+        self._h_layout.addLayout(self.header_extra)
         self._h_layout.addStretch(1)
         # The homepage can mix sources. Discovery already identifies its provider.
         self.icon_label.hide()

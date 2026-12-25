@@ -1,7 +1,8 @@
 import logging
 from PyQt6.QtWidgets import QSizePolicy, QSplitter, QVBoxLayout
 
-from feeluown.gui import new_year
+from feeluown.gui import festival
+from feeluown.gui.widgets.festival import Celebration
 from feeluown.gui.components.desktop_radio import DesktopRadioCard
 from feeluown.gui.widgets.separator import Separator
 from feeluown.gui.widgets.settings import SettingsDialog
@@ -69,8 +70,12 @@ class Ui:
         self.toolbar.settings_btn.clicked.connect(self._open_settings_dialog)
 
         self._setup_ui()
-        self._new_year_timer = new_year.NewYearTimer(app)
-        self._new_year_timer.changed.connect(self._refresh_new_year_icons)
+        self.festival = festival.FestivalTimer(app)
+        self.celebration = Celebration(app)
+        self.festival.changed.connect(self._refresh_festival)
+        self.festival.midnight.connect(self.player_bar.progress_slider.mark_midnight)
+        self.festival.celebrate.connect(self._celebrate)
+        self.magicbox.celebration_requested.connect(self._celebrate)
 
     def _setup_ui(self):
         self._app.setSizePolicy(
@@ -104,19 +109,32 @@ class Ui:
 
     def create_settings_dialog(self):
         dialog = SettingsDialog(self._app, self._app)
+        dialog.festival_checkbox.setChecked(self.festival.enabled)
+        dialog.festival_checkbox.toggled.connect(self.festival.set_enabled)
         return dialog
 
     def preview_new_year(self, enabled: bool | None = None):
-        """Force the festive or ordinary icons, or resume following the local date."""
-        new_year.preview = enabled
-        self._new_year_timer.sync()
+        name = {True: festival.NEW_YEAR, False: "off", None: None}[enabled]
+        self.preview_festival(name)
 
-    def _refresh_new_year_icons(self):
+    def preview_festival(self, name: str | None = None):
+        """Preview 'christmas', 'new-year', 'off', or resume the calendar."""
+        self.festival.preview = name
+        self.festival.sync()
+
+    def _celebrate(self, day):
+        slider = self.player_bar.progress_slider
+        start = slider.handle_center() if slider.maximum() else slider.rect().center()
+        self.celebration.start(day, slider.mapTo(self._app, start))
+
+    def _refresh_festival(self):
+        self.celebration.stop()
+        self.left_panel.home_btn.update()
         viewport = self.left_panel.collections_view.viewport()
         assert viewport is not None
         viewport.update()
-        self.player_bar.media_btns.update()
-        self.player_bar.cover_label.update()
+        self.player_bar.progress_slider.clear_mark()
+        self.player_bar.update()
 
     def _open_settings_dialog(self):
         dialog = self.create_settings_dialog()

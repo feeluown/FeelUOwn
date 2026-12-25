@@ -172,6 +172,8 @@ class SettingsDialog(QDialog):
         self._layout.addWidget(network_settings)
         self._layout.addWidget(MidHeader(t("player")))
         self._layout.addWidget(PlayerSettings(self._app))
+        self.festival_checkbox = QCheckBox(t("festival-auto"))
+        self._layout.addWidget(self.festival_checkbox)
         self._layout.addStretch(0)
 
     def update_source_in(self, source_in):

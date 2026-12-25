@@ -1,10 +1,16 @@
 from typing import Optional
 
-from PyQt6.QtCore import Qt
-from PyQt6.QtWidgets import QSlider, QAbstractSlider
+from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtGui import QPainter
+from PyQt6.QtWidgets import (
+    QSlider, QAbstractSlider, QStyle, QStyleOptionSlider, QToolTip,
+)
 
-from feeluown.player import State
+from feeluown.gui import festival
+from feeluown.gui.widgets.festival import draw_spark
+from feeluown.gui.widgets.labels import format_second
 from feeluown.gui.helpers import IS_MACOS
+from feeluown.player import State
 from feeluown.i18n import t
 
 
@@ -83,3 +89,57 @@ class ProgressSlider(QSlider):
             # No matter if the player is paused/stopped before dragging,
             # we resume the player. Bilibili web player did the same.
             self._app.player.resume()
+
+
+class MainProgressSlider(ProgressSlider):
+    """Decorate only the main seek bar. Keep the native slider in charge of input."""
+
+    _midnight: int | None = None
+
+    def handle_center(self, value=None):
+        option = QStyleOptionSlider()
+        self.initStyleOption(option)
+        if value is not None:
+            option.sliderPosition = value
+        style = self.style()
+        assert style is not None
+        return style.subControlRect(
+            QStyle.ComplexControl.CC_Slider, option,
+            QStyle.SubControl.SC_SliderHandle, self,
+        ).center()
+
+    def mark_midnight(self):
+        player = self._app.player
+        if player.state is State.playing and self.maximum() > 0:
+            self._midnight = int(player.position)
+            self.update()
+
+    def clear_mark(self):
+        self._midnight = None
+
+    def on_media_changed(self, media):
+        super().on_media_changed(media)
+        self.clear_mark()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not festival.current or not self.maximum():
+            return
+        pos = self.handle_center(self._midnight)
+        x, y = pos.x(), pos.y()
+        if self._midnight is None:
+            x += 10 if x + 15 < self.width() else -10
+            y -= 5
+        with QPainter(self) as painter:
+            color = festival.color("spark", self.palette())
+            snow = festival.current == festival.CHRISTMAS
+            draw_spark(painter, x, y, 9, color, snow=snow)
+
+    def event(self, event):
+        if event.type() == QEvent.Type.ToolTip and self._midnight is not None:
+            if abs(event.pos().x() - self.handle_center(self._midnight).x()) <= 7:
+                text = t("festival-midnight", time=format_second(self._midnight),
+                         year=festival.new_year())
+                QToolTip.showText(event.globalPos(), text, self)
+                return True
+        return super().event(event)
