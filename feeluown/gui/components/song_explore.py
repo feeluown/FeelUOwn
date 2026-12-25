@@ -2,11 +2,12 @@ import asyncio
 import logging
 from html import escape
 
-from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtCore import QEvent, Qt, QTimer
 from PyQt6.QtGui import QGuiApplication, QPalette
 from PyQt6.QtWidgets import (
     QHBoxLayout,
     QLabel,
+    QScrollBar,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -15,6 +16,7 @@ from requests.exceptions import RequestException
 
 from feeluown.excs import ResourceNotFound
 from feeluown.gui.components import SongMVTextButton
+from feeluown.gui.helpers import ItemViewNoScrollMixin
 from feeluown.gui.widgets.comment_list import CommentListModel, CommentListView
 from feeluown.gui.widgets.cover_label import CoverLabelV2
 from feeluown.gui.widgets.labels import ElidedLineLabel, PageTitle
@@ -83,6 +85,29 @@ class SongCredits(QLabel):
             self._refresh()
 
 
+class _SongSections(QStackedWidget):
+    """Only the active tab contributes to the height of the scrollable page."""
+
+    def sizeHint(self):
+        section = self.currentWidget()
+        return section.sizeHint() if section else super().sizeHint()
+
+    def minimumSizeHint(self):
+        section = self.currentWidget()
+        return section.minimumSizeHint() if section else super().minimumSizeHint()
+
+    def hasHeightForWidth(self):
+        return False
+
+
+class _SongLyrics(ItemViewNoScrollMixin, LyricView):
+    def sizeHint(self):
+        size = super().sizeHint()
+        # A hidden tab may already have scrolled to the current line.
+        size.setHeight(size.height() + self.verticalOffset() + self.spacing())
+        return size
+
+
 class SongExploreView(QWidget):
     def __init__(self, app, song, provider):
         super().__init__()
@@ -90,6 +115,7 @@ class SongExploreView(QWidget):
         self._app = app
         self._song = song
         self._provider = provider
+        self._scrollbar: QScrollBar
         self.title_label = PageTitle(size=27)
         self.credits = SongCredits(app)
         self.meta_label = ElidedLineLabel()
@@ -101,16 +127,15 @@ class SongExploreView(QWidget):
         self.play_mv_btn = SongMVTextButton(app)
         self.copy_web_url_btn = TextButton(t("track-webpage-url-copy"))
         self.page_tabs = PageTabRow()
-        self.body = QStackedWidget()
-        self.comments_view = CommentListView(
-            no_scroll_v=False, delegate_options={"vertical_margin": 17}
-        )
-        self.lyric_view = LyricView(self)
-        self.similar_songs_view = SongMiniCardListView(no_scroll_v=False)
+        self.body = _SongSections()
+        self.comments_view = CommentListView(delegate_options={"vertical_margin": 17})
+        self.comments_view.initialize()
+        self.lyric_view = _SongLyrics(parent=self)
+        self.similar_songs_view = SongMiniCardListView(fixed_row_count=-1)
         self._setup_ui()
         self.play_btn.clicked.connect(lambda: app.playlist.play_model(self._song))
         self.similar_songs_view.play_song_needed.connect(app.playlist.play_model)
-        self.page_tabs.tabs.currentChanged.connect(self.body.setCurrentIndex)
+        self.page_tabs.tabs.currentChanged.connect(self._switch_section)
 
     def _setup_ui(self):
         self._layout = QVBoxLayout(self)
@@ -151,6 +176,7 @@ class SongExploreView(QWidget):
         sections.addWidget(self.page_tabs)
         sections.addWidget(self.body, 1)
         self._layout.addLayout(sections, 1)
+        self.page_tabs.raise_()
         font = self.font()
         font.setPixelSize(14)
         self.comments_view.setFont(font)
@@ -167,6 +193,62 @@ class SongExploreView(QWidget):
             )
         )
 
+    @property
+    def _tabs_top(self):
+        return self.body.y() - self.page_tabs.height()
+
+    def _switch_section(self, index):
+        # Start the next section at its first row without revealing a hidden cover.
+        if self._scrollbar.value() > self._tabs_top:
+            self._scrollbar.setValue(self._tabs_top)
+        self.body.setCurrentIndex(index)
+        self.body.updateGeometry()
+        if self.lyric_view.isVisible():
+            # Wait for the page to adopt the new section's scroll range.
+            QTimer.singleShot(0, self._follow_lyric)
+
+    def event(self, event):
+        result = super().event(event)
+        if event.type() in (
+            QEvent.Type.Move,
+            QEvent.Type.Resize,
+            QEvent.Type.LayoutRequest,
+        ):
+            row = self.page_tabs
+            if not row.tabs.isHidden():
+                top = self._tabs_top
+                row.set_pinned(-self.y() > top)
+                row.move(row.x(), max(top, -self.y()))
+        return result
+
+    def eventFilter(self, view, event):
+        # Wrapped comments and the card grid change height with the page width.
+        if event.type() == QEvent.Type.Show or (
+            event.type() == QEvent.Type.Resize
+            and event.size().width() != event.oldSize().width()
+        ):
+            view.doItemsLayout()
+            view.adjust_height()
+        return False
+
+    def _on_line_changed(self, line):
+        self.lyric_view.on_line_changed(line)
+        if self.lyric_view.isVisible():
+            self.lyric_view.adjust_height()
+            self._follow_lyric(from_playback=True)
+
+    def _follow_lyric(self, *, from_playback=False):
+        view = self.lyric_view
+        if not view.isVisible() or view.currentItem() is None:
+            return
+        center = view.visualItemRect(view.currentItem()).center()
+        y = view.mapTo(self, center).y()
+        height = self._scrollbar.pageStep()
+        # Don't jump past the header when opening a song midway through playback.
+        if from_playback and self._scrollbar.value() == 0 and y > height:
+            return
+        self._scrollbar.setValue(y - (height + self.page_tabs.height()) // 2)
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
         width = self.contentsRect().width()
@@ -178,8 +260,8 @@ class SongExploreView(QWidget):
         elif width >= 440 and self._layout.indexOf(self._actions) >= 0:
             self._info.addWidget(self._actions)
 
-    # The page helper calls render() asynchronously for custom scroll views.
-    async def render(self):  # type: ignore[override]
+    async def render(self, scrollbar: QScrollBar):  # type: ignore[override]
+        self._scrollbar = scrollbar
         self.title_label.set_src_text(self._song.title_display)
         try:
             self._song = await run_fn(self._app.library.song_upgrade, self._song)
@@ -203,6 +285,7 @@ class SongExploreView(QWidget):
             message.setAlignment(Qt.AlignmentFlag.AlignCenter)
             section.addWidget(message)
             section.addWidget(view)
+            view.installEventFilter(self)
             loads.append(self._load_section(section, message, load, t(empty)))
 
         await asyncio.gather(
@@ -346,7 +429,7 @@ class SongExploreView(QWidget):
         if self._app.playlist.current_song == self._song:
             lyric = self._app.live_lyric.current_lyrics[0]
             self._app.live_lyric.line_changed.connect(
-                self.lyric_view.on_line_changed, weak=True
+                self._on_line_changed, weak=True
             )
         else:
             model = await run_fn(self._app.library.song_get_lyric, self._song)
@@ -354,4 +437,5 @@ class SongExploreView(QWidget):
                 Lyric.from_content(model.content) if model and model.content else None
             )
         self.lyric_view.set_lyric(lyric)
+        self.lyric_view.adjust_height()
         return self.lyric_view.count() > 0

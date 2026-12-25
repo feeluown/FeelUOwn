@@ -1,6 +1,6 @@
 from feeluown.gui.components.song_explore import SongExploreView
 from feeluown.i18n import t
-from .template import render_error_message, render_scroll_area_view
+from .template import mount_scroll_area_view, render_error_message
 
 
 async def render(req, **kwargs):
@@ -13,6 +13,6 @@ async def render(req, **kwargs):
         )
         return
 
-    await render_scroll_area_view(
-        req, lambda app: SongExploreView(app, song, provider)
-    )
+    view = SongExploreView(app, song, provider)
+    scroll_area = mount_scroll_area_view(app, view)
+    await view.render(scroll_area.verticalScrollBar())

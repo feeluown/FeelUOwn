@@ -6,11 +6,15 @@ import pytest
 from feeluown.library import (
     BriefArtistModel,
     BriefAlbumModel,
+    BriefUserModel,
+    CommentModel,
     SongModel,
     PlaylistModel,
     SearchType,
     SimpleSearchResult,
 )
+from feeluown.player import Lyric
+from feeluown.utils.dispatch import Signal
 from feeluown.utils.router import Request
 from feeluown.gui.pages.model import (
     ArtistRenderer,
@@ -21,6 +25,7 @@ from feeluown.gui.pages.song_explore import render as render_song_explore
 from feeluown.gui.components.song_explore import SongExploreView
 from feeluown.gui.components.search import SearchResultView
 from feeluown.gui.widgets.magicbox import KeySourceIn, KeyType
+from feeluown.gui.page_containers.scroll_area import ScrollArea
 from feeluown.gui.page_containers.table import TableContainer
 from feeluown.gui.uimain.page_view import RightPanel
 
@@ -157,6 +162,78 @@ async def test_song_has_separate_sections(
     guiapp.playlist.play_model.assert_called_once_with(ekaf_song0)
     view.credits.linkActivated.emit("0")
     guiapp.browser.goto.assert_called_once_with(model=ekaf_song0.artists[0])
+
+
+@pytest.mark.asyncio
+async def test_song_cover_scrolls_away_and_tabs_stay_visible(
+    guiapp, ekaf_song0, ekaf_album0, ekaf_provider, monkeypatch, qtbot
+):
+    comment = CommentModel(
+        identifier="1",
+        user=BriefUserModel(identifier="1", name="A"),
+        content="A comment that wraps when the window narrows. " * 3,
+        liked_count=0,
+        time=0,
+    )
+    monkeypatch.setattr(
+        ekaf_provider, "song_list_hot_comments", lambda _: [comment] * 12, raising=False
+    )
+    monkeypatch.setattr(ekaf_provider, "song_get_lyric", lambda _: None, raising=False)
+    monkeypatch.setattr(ekaf_album0, "cover", "cover.png")
+    guiapp.img_mgr.get = AsyncMock(return_value=b"P6\n1 1\n255\nabc")
+    panel = guiapp.ui.right_panel
+    panel.resize(740, 520)
+    panel.show()
+    req = Request("", "", {}, {}, {"app": guiapp, "model": ekaf_song0})
+    await render_song_explore(req)
+    area = panel.findChild(ScrollArea)
+    view = area.widget()
+    bar = area.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() > view.page_tabs.y())
+    assert view.cover_label.isVisible()
+    assert view.comments_view.verticalScrollBar().maximum() == 0
+
+    bar.setValue(bar.maximum())
+    assert view.y() + view.cover_label.geometry().bottom() < 0
+    assert view.y() + view.page_tabs.y() == 0
+
+    # An empty tab must not inherit the height of the hidden comment list.
+    view.page_tabs.tabs.setCurrentIndex(1)
+    qtbot.waitUntil(lambda: bar.maximum() == 0)
+    assert view.page_tabs.y() > view.cover_label.geometry().bottom()
+
+
+@pytest.mark.asyncio
+async def test_live_lyrics_scroll_only_when_reading_lyrics(
+    guiapp, ekaf_song0, ekaf_provider, monkeypatch, qtbot
+):
+    monkeypatch.setattr(ekaf_provider, "song_list_similar", lambda _: [], raising=False)
+    lyric = Lyric.from_content("\n".join(f"[00:{i:02}.00]Line {i}" for i in range(50)))
+    lyric.update_position(24)
+    guiapp.playlist.current_song = ekaf_song0
+    guiapp.live_lyric.current_lyrics = (lyric, None)
+    guiapp.live_lyric.line_changed = Signal()
+    panel = guiapp.ui.right_panel
+    panel.resize(740, 520)
+    panel.show()
+    req = Request("", "", {}, {}, {"app": guiapp, "model": ekaf_song0})
+    await render_song_explore(req)
+    area = panel.findChild(ScrollArea)
+    view = area.widget()
+    bar = area.verticalScrollBar()
+    qtbot.waitUntil(lambda: bar.maximum() > 0)
+    lyric.update_position(25)
+    guiapp.live_lyric.line_changed.emit(lyric.current_s)
+    assert bar.value() == 0
+
+    view.page_tabs.tabs.setCurrentIndex(1)
+    lyric.update_position(26)
+    guiapp.live_lyric.line_changed.emit(lyric.current_s)
+    assert bar.value() == 0
+    view.page_tabs.tabs.setCurrentIndex(0)
+    qtbot.waitUntil(lambda: bar.value() > 0)
+    assert view.lyric_view.currentRow() == 26
+    assert view.lyric_view.verticalScrollBar().maximum() == 0
 
 
 @pytest.mark.asyncio
