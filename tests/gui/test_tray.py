@@ -17,6 +17,30 @@ def lyric_window(qtbot, app_mock):
     return window
 
 
+@pytest.mark.parametrize("is_macos", [True, False])
+def test_tray_opens_mini_player(app_mock, lyric_window, monkeypatch, is_macos):
+    monkeypatch.setattr(tray_module, "IS_MACOS", is_macos)
+    tray = tray_module.Tray(app_mock, parent=lyric_window)
+    action = next(
+        action for action in tray.contextMenu().actions()
+        if action.text() == t("tray-show-mini")
+    )
+    app_mock.isMinimized.return_value = False
+    action.trigger()
+    app_mock.show.assert_called_once()
+    app_mock.ui.nowplaying_overlay.open_compact.assert_called_once()
+    app_mock.raise_.assert_called_once()
+    app_mock.activateWindow.assert_called_once()
+
+    # A second request must show the player, never toggle the window off.
+    app_mock.isMinimized.return_value = True
+    tray._app_old_state = Qt.WindowState.WindowMaximized
+    action.trigger()
+    app_mock.setWindowState.assert_called_once_with(Qt.WindowState.WindowMaximized)
+    assert app_mock.ui.nowplaying_overlay.open_compact.call_count == 2
+    app_mock.hide.assert_not_called()
+
+
 def test_tray_toggles_desktop_lyrics(app_mock, lyric_window, monkeypatch):
     monkeypatch.setattr(tray_module, "IS_MACOS", False)
     app_mock.about_to_shutdown = Signal()

@@ -1,26 +1,14 @@
 from typing import TYPE_CHECKING
 import logging
 
-from PyQt6.QtCore import Qt, QSize
-from PyQt6.QtGui import QFontMetrics, QPalette, QColor, QPainter
-from PyQt6.QtWidgets import (
-    QComboBox,
-    QHBoxLayout,
-    QStackedLayout,
-    QVBoxLayout,
-    QWidget,
-)
+from PyQt6.QtCore import Qt, QRectF
+from PyQt6.QtGui import QPainter, QPainterPath, QPalette
+from PyQt6.QtWidgets import QComboBox, QVBoxLayout, QWidget
 
-from feeluown.gui.components.player_playlist import PlayerPlaylistView
-from feeluown.gui.helpers import (
-    fetch_cover_wrapper,
-    palette_set_bg_color,
-    random_solarized_color,
-)
-from feeluown.gui.widgets import MVButton
+from feeluown.excs import ProviderIOError
+from feeluown.gui.helpers import fetch_cover_wrapper
+from feeluown.gui.widgets.sidebar_icons import draw_collection_pixel_icon
 from feeluown.gui.widgets.comment_list import CommentListView, CommentListModel
-from feeluown.gui.widgets.cover_label import CoverLabelV2
-from feeluown.gui.widgets.lyric import LyricView
 from feeluown.gui.widgets.song_minicard_list import (
     SongMiniCardListDelegate,
     SongMiniCardListView,
@@ -115,152 +103,72 @@ class CommentStandbyManager:
         self._current_song_id = self.get_song_id(song)
 
 
-class MVWrapper(QWidget):
-    def __init__(self, parent):
-        super().__init__(parent=parent)
+class NowplayingArtwork(QWidget):
+    """Share the player's full-resolution cover and its request lifecycle."""
 
-        palette = self.palette()
-        color = QColor("black")
-        color.setAlpha(150)
-        palette_set_bg_color(palette, color)
-        palette.setColor(QPalette.ColorRole.Text, QColor("white"))
-        palette.setColor(QPalette.ColorRole.WindowText, QColor("white"))
-        palette.setColor(QPalette.ColorRole.ButtonText, QColor("white"))
-        self.setPalette(palette)
-
-        self._layout = QHBoxLayout(self)
-        self.mv_btn = MVButton(length=20, parent=self)
-        self.mv_btn.setToolTip(t("track-movie-play-tooltip"))
-
-        self.mv_btn.setPalette(palette)
-        self._layout.addWidget(self.mv_btn)
+    def __init__(self, app: "GuiApp", parent):
+        super().__init__(parent)
+        self._app = app
+        self._cover = app.ui.player_bar.cover_label
+        self._cover.image_changed.connect(self._update_cover)
+        self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
-        self.setFixedSize(40, 25)
+        app.player.media_loaded_v2.connect(self._on_media_loaded, aioqueue=True)
+
+    def _update_cover(self):
+        self.setToolTip(self._cover.toolTip())
+        self.update()
+
+    def contextMenuEvent(self, event):
+        self._cover.contextMenuEvent(event)
 
     def paintEvent(self, _):
-        painter = QPainter(self)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(self.palette().color(QPalette.ColorRole.Window))
-        painter.drawRoundedRect(self.rect(), 3, 3)
-
-
-class NowplayingArtwork(QWidget):
-    def __init__(self, app: "GuiApp", parent=None):
-        super().__init__(parent=parent)
-
-        self._app = app
-        self._inner = CoverLabelV2(app, self)
-        self._mv_wrapper = MVWrapper(parent=self)
-        self.mv_btn = self._mv_wrapper.mv_btn
-
-        self._app.player.metadata_changed.connect(
-            self.on_metadata_changed, aioqueue=True
-        )
-        self._app.playlist.song_mv_changed.connect(
-            self.on_current_song_mv_changed, aioqueue=True
-        )
-
-        self._stacked_layout = QStackedLayout(self)
-        self.layout().setContentsMargins(0, 0, 0, 0)
-        self.layout().setSpacing(0)
-        self._stacked_layout.addWidget(self._inner)
-        self.layout().setAlignment(self._inner, Qt.AlignmentFlag.AlignVCenter)
-
-        self._mv_wrapper.raise_()
-
-    def set_body(self, widget=None):
-        if widget is None:
-            widget = self._inner
-        if widget == self._inner:
-            self._stacked_layout.setCurrentWidget(self._inner)
-            self._mv_wrapper.raise_()
-        else:
-            self._stacked_layout.addWidget(widget)
-            self._stacked_layout.setCurrentWidget(widget)
-            self._stacked_layout.setAlignment(widget, Qt.AlignmentFlag.AlignVCenter)
-            self._mv_wrapper.hide()
-
-    def on_current_song_mv_changed(self, _, mv):
-        if mv is not None:
-            self._mv_wrapper.show()
-        else:
-            self._mv_wrapper.hide()
-
-    def on_metadata_changed(self, metadata):
-        metadata = metadata or {}
-        released = metadata.get("released", "")
-        if released:
-            self.setToolTip(t("track-album-release-date", releaseDate=released))
-        else:
-            self.setToolTip("")
-        # Set song artwork.
-        artwork = metadata.get("artwork", "")
-        source = metadata.get("source", "")
-        artwork_uid = metadata.get("uri", artwork)
-        if artwork:
-            run_afn(self._inner.show_cover_with_source, artwork, source, artwork_uid)
-        else:
-            self._inner.show_img(None)
-
-    def resizeEvent(self, a0) -> None:
-        super().resizeEvent(a0)
-        self._mv_wrapper.move(
-            self.width() - self._mv_wrapper.width() - 10,
-            self.height() - self._mv_wrapper.height() - 10,
-        )
-
-
-class NowplayingLyricView(LyricView):
-    """
-    Let user zoom in/out.
-    """
-
-    def __init__(self, app: "GuiApp", parent=None):
-        super().__init__(parent=parent)
-        self._app = app
-        self._app.live_lyric.lyrics_changed.connect(
-            self.on_lyric_changed, aioqueue=True
-        )
-        self._app.live_lyric.line_changed.connect(self.on_line_changed, weak=True)
-
-        font = self.font()
-        font.setPixelSize(17)
-        self.setFont(font)
-
-        self._alignment = Qt.AlignmentFlag.AlignCenter
-        self._highlight_font_size = 25
-        self._item_spacing = 20
-
-        palette = self.palette()
-        palette.setColor(QPalette.ColorRole.Highlight, Qt.GlobalColor.transparent)
-        palette.setColor(QPalette.ColorRole.HighlightedText, random_solarized_color())
-        self.setPalette(palette)
-
-    def _create_item(self, line):
-        item = super()._create_item(line)
-        rect = QFontMetrics(item.font()).boundingRect(line)
-        size = QSize(rect.width(), rect.height() + self._item_spacing)
-        item.setData(Qt.ItemDataRole.UserRole, (line, size))
-        item.setSizeHint(size)
-        return item
-
-    def on_item_changed(self, current, previous):
-        super().on_item_changed(current, previous)
-
-        if current:
-            line, size_hint = current.data(Qt.ItemDataRole.UserRole)
-            rect = QFontMetrics(current.font()).boundingRect(line)
-            current.setSizeHint(
-                QSize(
-                    size_hint.width(),
-                    rect.height() + self._item_spacing,
+        image = self._cover.drawer.get_img()
+        with QPainter(self) as painter:
+            if image is None:
+                draw_collection_pixel_icon(
+                    painter, "vinyl", self.width() / 2, self.height() / 2,
+                    size=min(96, self.width() * 0.6), palette=self.palette(),
                 )
-            )
+                return
+            size = image.size().scaled(self.size(), Qt.AspectRatioMode.KeepAspectRatio)
+            rect = QRectF(0, 0, size.width(), size.height())
+            rect.moveCenter(QRectF(self.rect()).center())
+            path = QPainterPath()
+            path.addRoundedRect(rect, 6, 6)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.setClipPath(path)
+            painter.drawImage(rect, image)
 
-    def reset_item(self, item):
-        super().reset_item(item)
-        if item:
-            item.setSizeHint(item.data(Qt.ItemDataRole.UserRole)[1])
+    def _on_media_loaded(self, properties):
+        if not properties["video_format"]:
+            self.show_cover()
+
+    def show_cover(self):
+        video = self._app.ui.mpv_widget
+        if video.parent() is self:
+            video.hide()
+
+    def show_video(self):
+        manager = self._app.watch_mgr
+        manager.exit_pip_mode()
+        manager.exit_fullwindow_mode()
+        video = self._app.ui.mpv_widget
+        video.overlay_auto_visible = True
+        if video.parent() is not self:
+            with video.change_parent():
+                self._layout.addWidget(video)
+                video.show()
+        else:
+            video.show()
+        video.ctl_bar.clear_adhoc_btns()
+        exit_btn = video.ctl_bar.add_adhoc_btn(t("movie-mode-exit"))
+        exit_btn.clicked.connect(self.show_cover)
+        full_btn = video.ctl_bar.add_adhoc_btn(t("fullscreen-window"))
+        full_btn.clicked.connect(
+            lambda: manager.enter_fullwindow_mode(go_back=self.show_video)
+        )
 
 
 class NowplayingCommentListView(RefreshOnSongChangedMixin, QWidget):
@@ -316,8 +224,11 @@ class NowplayingCommentListView(RefreshOnSongChangedMixin, QWidget):
         reader = create_reader([])
         provider = self._app.library.get(song.source)
         if isinstance(provider, SupportsSongHotComments):
-            comments = await run_fn(provider.song_list_hot_comments, song)
-            reader = create_reader(comments)
+            try:
+                comments = await run_fn(provider.song_list_hot_comments, song)
+                reader = create_reader(comments)
+            except ProviderIOError:
+                logger.warning("Failed to load hot comments", exc_info=True)
         self._comment_list.setModel(CommentListModel(reader))
 
         # Find matching songs on other platforms that support hot comments.
@@ -446,23 +357,9 @@ class NowplayingSimilarSongsView(RefreshOnSongChangedMixin, SongMiniCardListView
         if song is not None:
             provider = self._app.library.get(song.source)
             if isinstance(provider, SupportsSongSimilar):
-                songs = await run_fn(provider.song_list_similar, song)
-                reader = create_reader(songs)
+                try:
+                    songs = await run_fn(provider.song_list_similar, song)
+                    reader = create_reader(songs)
+                except ProviderIOError:
+                    logger.warning("Failed to load similar songs", exc_info=True)
         self.setModel(SongMiniCardListModel(reader, fetch_cover_wrapper(self._app)))
-
-
-class NowplayingPlayerPlaylistView(PlayerPlaylistView):
-    def __init__(self, app, parent=None, **kwargs):
-        kwargs.setdefault("no_scroll_v", False)
-        kwargs.setdefault("row_height", 60)
-        super().__init__(app, parent=parent, **kwargs)
-
-        delegate = SongMiniCardListDelegate(
-            self,
-            card_min_width=200,
-            card_height=40,
-            card_padding=(5 + SongMiniCardListDelegate.img_padding, 5, 0, 5),
-            card_right_spacing=10,
-            hover_color_role=QPalette.ColorRole.Base,
-        )
-        self.setItemDelegate(delegate)

@@ -41,8 +41,6 @@ class Ui:
         self.lyric_window = LyricWindow(self._app)
         self.lyric_window.hide()
         self.radio_card = DesktopRadioCard(app)
-        self.playlist_overlay = PlaylistOverlay(app, parent=app)
-        self.nowplaying_overlay = NowplayingOverlay(app, parent=app)
 
         # NOTE: Components named by position should only be used
         # to organize the UI layout, o not add any functional methods to them.
@@ -57,6 +55,9 @@ class Ui:
         # alias
         self.magicbox = self.bottom_panel.magicbox
         self.player_bar = self.pc_panel = self.top_panel.pc_panel
+        self.playlist_overlay = PlaylistOverlay(app, parent=app)
+        self.playlist_overlay.hide()
+        self.nowplaying_overlay = NowplayingOverlay(app, parent=app)
         self.table_container = self.right_panel.table_container
         # backward compatible, old name is songs_table_container
         self.songs_table_container = self.table_container
@@ -64,6 +65,7 @@ class Ui:
         self.back_btn = self.bottom_panel.back_btn
         self.forward_btn = self.bottom_panel.forward_btn
 
+        self.toolbar.mini_btn.clicked.connect(self.nowplaying_overlay.open_compact)
         self.toolbar.settings_btn.clicked.connect(self._open_settings_dialog)
 
         self._setup_ui()
@@ -79,7 +81,6 @@ class Ui:
         self._splitter.addWidget(self._left_panel_con)
         self._splitter.addWidget(self.right_panel)
         self._message_line.hide()
-        self.playlist_overlay.hide()
         self.nowplaying_overlay.hide()
 
         self.right_panel.setSizePolicy(
@@ -88,6 +89,7 @@ class Ui:
         self._splitter.setStretchFactor(1, 1)
 
         self._layout.addWidget(self._splitter)
+        self._layout.addWidget(self.nowplaying_overlay, 1)
         self._layout.addWidget(self.mpv_widget)
         self._layout.addWidget(self._message_line)
         self._layout.addWidget(self._top_separator)
@@ -119,6 +121,17 @@ class Ui:
     def _open_settings_dialog(self):
         dialog = self.create_settings_dialog()
         dialog.exec()
+
+    def set_listening(self, enabled):
+        # An overlay alone would leave the browser's minimum width in effect.
+        # Keep its widgets (including their scroll positions) out of the layout
+        # while the same main window is being used as a small player.
+        self.playlist_overlay.hide()
+        self._splitter.setVisible(not enabled)
+        self._top_separator.setVisible(not enabled)
+        self.top_panel.set_listening(enabled)
+        self.nowplaying_overlay.setVisible(enabled)
+        self._layout.activate()
 
     def toggle_player_bar(self):
         if self.top_panel.isVisible():

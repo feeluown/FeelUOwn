@@ -245,6 +245,7 @@ class MediaButtonsV2(QWidget):
         self._layout.addWidget(self.pp_btn)
         self._layout.addWidget(self.next_btn)
         self._layout.addWidget(self.toggle_video_btn)
+        self._transport_layout = self._layout
 
         self.next_btn.clicked.connect(self._app.playlist.next)
         self.previous_btn.clicked.connect(self._app.playlist.previous)
@@ -274,6 +275,10 @@ class MediaButtonsV2(QWidget):
             button.sunrise_role = role
             layout.addWidget(button)
         self._layout.insertWidget(0, group)
+        self._transport_layout = layout
+
+    def set_transport_spacing(self, spacing):
+        self._transport_layout.setSpacing(spacing)
 
     def _on_player_state_changed(self, state):
         self.pp_btn.setChecked(state == State.playing)

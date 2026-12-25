@@ -27,15 +27,10 @@ class PlaylistButton(SelfPaintAbstractSquareButton):
     def raise_playlist_view(self, *_):
         playlist_overlay = self._app.ui.playlist_overlay
 
-        if not playlist_overlay.isVisible():
-            width = max(self._app.width() // 4, 330)
-            x = self._app.width() - width
-            height = self._app.height()
-            playlist_overlay.setGeometry(x, 0, width, height)
-            playlist_overlay.show()
-            playlist_overlay.setFocus()
-            # Put the widget on top.
-            playlist_overlay.raise_()
+        if playlist_overlay.isVisible():
+            playlist_overlay.hide()
+        else:
+            playlist_overlay.open()
 
     def paintEvent(self, e):
         # pylint: disable=too-many-locals

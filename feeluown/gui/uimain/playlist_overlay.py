@@ -1,32 +1,30 @@
-from PyQt6.QtCore import Qt, QRect, QEvent, QPointF
+from PyQt6.QtCore import Qt, QEvent, pyqtSignal
 from PyQt6.QtWidgets import (
     QWidget,
-    QStackedLayout,
+    QStackedWidget,
     QVBoxLayout,
     QHBoxLayout,
     QApplication,
+    QLabel,
+    QListView,
+    QMenu,
 )
-from PyQt6.QtGui import (
-    QColor,
-    QLinearGradient,
-    QPalette,
-    QPainter,
-)
+from PyQt6.QtGui import QLinearGradient, QPainter, QPalette
 
 from feeluown.i18n import t
-from feeluown.player import PlaybackMode, SongsRadio
+from feeluown.player import PlaybackMode, PlaylistMode, SongsRadio
 from feeluown.gui.helpers import fetch_cover_wrapper, esc_hide_widget
 from feeluown.gui.components.curated_radio import CuratedRadioView
 from feeluown.gui.components.player_playlist import (
     PlayerPlaylistView,
+    PlaylistDelegate,
     FMCandidatePlaylistDelegate,
 )
 from feeluown.gui.widgets.textbtn import TextButton
-from feeluown.gui.widgets.tabbar import TabBar
+from feeluown.gui.widgets.nowplaying import NowPlayingButton, NowPlayingLayout
 from feeluown.gui.widgets.song_minicard_list import (
     SongMiniCardListView,
     SongMiniCardListModel,
-    SongMiniCardListDelegate,
 )
 from feeluown.utils.reader import create_reader
 
@@ -40,94 +38,110 @@ PlaybackModeName = {
 PlaybackModes = list(PlaybackModeName.keys())
 
 
-def acolor(s, a):
-    """Create color with it's name and alpha"""
-    color = QColor(s)
-    color.setAlpha(a)
-    return color
-
-
 class PlaylistOverlay(QWidget):
+    """A side panel on the desktop, or a full page above the mini player controls."""
+
+    visibility_changed = pyqtSignal()
+    short_height = 250
+
     def __init__(self, app, *args, **kwargs):
         super().__init__(*args, **kwargs)
-
         self._app = app
-        self._tabbar = TabBar(self)
-        self._clear_playlist_btn = TextButton(t("playlist-clear"))
-        self._playback_mode_switch = PlaybackModeSwitch(app)
-        self._goto_current_song_btn = TextButton(t("jump-to-playing-track"))
-        self._songs_radio_btn = TextButton(t("song-radio-mode"))
+        self._panel = app.ui.top_panel
+        self._shadow_width = 0
         self._ai_radio_btn = None
         self._ai_radio_config_view = None
-        # Please update the list when you add new buttons.
-        self._btns = [
-            self._clear_playlist_btn,
-            self._playback_mode_switch,
-            self._goto_current_song_btn,
-            self._songs_radio_btn,
-        ]
-        self._stacked_layout = QStackedLayout()
-        self._shadow_width = 15
-        self._view_options = dict(row_height=60, no_scroll_v=False)
-        self._player_playlist_view = PlayerPlaylistView(self._app, **self._view_options)
         self._curated_radio_view = CuratedRadioView(app, self)
+        self._player_playlist_view = PlayerPlaylistView(app, no_scroll_v=False)
+        self._recent_view = SongMiniCardListView(no_scroll_v=False)
+        self._recent_view.play_song_needed.connect(app.playlist.play_model)
+        self.setup_ui()
+
+        model = self._player_playlist_view.model()
+        assert model is not None
+        self._queue_model = model
+        model.rowsInserted.connect(self._update_count)
+        model.rowsRemoved.connect(self._update_count)
+        model.modelReset.connect(self._update_count)
+        self._update_count()
+        app.playlist.song_changed.connect(self._update_playing, aioqueue=True)
+        app.ui.player_bar.accent_changed.connect(self._update_playing)
         app.fm.curated_radio_changed.connect(
             self._update_curated_radio_view, aioqueue=True
         )
-
-        # AutoFillBackground should be disabled for PlaylistOverlay so that shadow
-        # effects can be simulated. AutoFillBackground should be enabled for tabbar.
-        self._tabbar.setAutoFillBackground(True)
-
-        self._clear_playlist_btn.clicked.connect(self._app.playlist.clear)
-        self._goto_current_song_btn.clicked.connect(self.goto_current_song)
-        self._songs_radio_btn.clicked.connect(self.enter_songs_radio)
+        self._update_ai_radio_config_visibility()
         esc_hide_widget(self)
         q_app = QApplication.instance()
-        assert q_app is not None  # make type checker happy.
-        # type ignore: q_app has focusChanged signal, but type checker can't find it.
+        assert q_app is not None
         q_app.focusChanged.connect(self.on_focus_changed)  # type: ignore
-        self._app.installEventFilter(self)
-        self._tabbar.currentChanged.connect(self.show_tab)
-
-        self.setup_ui()
-        self._update_ai_radio_config_visibility()
+        app.installEventFilter(self)
+        self._panel.installEventFilter(self)
 
     def setup_ui(self):
         self._layout = QVBoxLayout(self)
-        self._btn_layout = QHBoxLayout()
-        self._btn_layout2 = QHBoxLayout()
-        self._layout.setContentsMargins(self._shadow_width, 0, 0, 0)
+        self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.setSpacing(0)
-        self._btn_layout.setContentsMargins(7, 7, 7, 7)
-        self._btn_layout.setSpacing(7)
-        self._btn_layout2.setContentsMargins(7, 0, 7, 7)
-        self._btn_layout2.setSpacing(7)
-
-        self._tabbar.setDocumentMode(True)
-        self._tabbar.addTab(t("playlist"))
-        self._tabbar.addTab(t("recently-played"))
-        self._layout.addWidget(self._tabbar)
-        self._layout.addLayout(self._btn_layout)
-        self._layout.addLayout(self._btn_layout2)
+        header = QHBoxLayout()
+        header.setContentsMargins(10, 4, 10, 6)
+        header.setSpacing(2)
+        self._tabs = []
+        for index, key in enumerate(("playlist-queue", "playlist-recent")):
+            tab = NowPlayingButton(self, t(key), icon="tab")
+            tab.setCheckable(True)
+            tab.setFixedHeight(36)
+            tab.setMaximumWidth(tab.fontMetrics().horizontalAdvance(t(key)) + 18)
+            tab.clicked.connect(lambda _, i=index: self.show_tab(i))
+            self._tabs.append(tab)
+            header.addWidget(tab, 1)
+        header.addStretch()
+        self._playback_mode_switch = PlaybackModeSwitch(self._app, self)
+        self._locate = NowPlayingButton(
+            self, icon="locate", tooltip=t("jump-to-playing-track")
+        )
+        self._more = NowPlayingButton(self, icon="more", tooltip=t("nowplaying-more"))
+        self._close_btn = NowPlayingButton(self, icon="down", tooltip=t("playlist-hide"))
+        self._locate.clicked.connect(self._player_playlist_view.locate_current_song)
+        self._more.clicked.connect(self._show_menu)
+        self._close_btn.clicked.connect(self.hide)
+        self._queue_actions = (self._playback_mode_switch, self._locate, self._more)
+        for button in (*self._queue_actions, self._close_btn):
+            button.setFixedSize(32, 32)
+            header.addWidget(button)
+        self._layout.addLayout(header)
         self._layout.addWidget(self._curated_radio_view)
-        self._layout.addLayout(self._stacked_layout)
-
-        self._btn_layout.addWidget(self._clear_playlist_btn)
-        self._btn_layout.addWidget(self._playback_mode_switch)
-        self._btn_layout.addWidget(self._goto_current_song_btn)
-        self._btn_layout2.addWidget(self._songs_radio_btn)
-        # Keep the MCP program view independent of the legacy AI radio
-        # controls, which will be removed in the next major release.
+        # Keep the MCP program independent of the legacy AI radio controls.
         if self._app.config.ENABLE_INTERNAL_AI_CLIENT:
             self._setup_internal_ai_radio()
-        self._btn_layout.addStretch(0)
-        self._btn_layout2.addStretch(0)
+
+        self._stack = QStackedWidget(self)
+        for view, delegate in (
+            (self._player_playlist_view, FMCandidatePlaylistDelegate),
+            (self._recent_view, PlaylistDelegate),
+        ):
+            view.setViewMode(QListView.ViewMode.ListMode)
+            view.setWrapping(False)
+            view.setVerticalScrollMode(QListView.ScrollMode.ScrollPerPixel)
+            view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+            view.setUniformItemSizes(True)
+            view.setItemDelegate(delegate(self._app, view))
+            self._stack.addWidget(view)
+        self._layout.addWidget(self._stack, 1)
+        self._empty = QLabel(self)
+        self._empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._empty.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+        self._layout.addWidget(self._empty, 1)
+
+    def _show_menu(self):
+        menu = QMenu(self)
+        menu.addAction(t("song-radio-mode"), self.enter_songs_radio)
+        menu.addSeparator()
+        menu.addAction(t("playlist-clear"), self._app.playlist.clear)
+        menu.exec(self._more.mapToGlobal(self._more.rect().bottomRight()))
+        menu.deleteLater()
 
     def _setup_internal_ai_radio(self):
         self._ai_radio_btn = TextButton(t("ai-radio-title"))
-        self._btns.append(self._ai_radio_btn)
-        self._btn_layout2.addWidget(self._ai_radio_btn)
+        self._layout.addWidget(self._ai_radio_btn, 0, Qt.AlignmentFlag.AlignLeft)
         if self._app.ai is None:
             self._ai_radio_btn.setDisabled(True)
             self._ai_radio_btn.setToolTip(t("ai-configure-tooltip"))
@@ -144,20 +158,11 @@ class PlaylistOverlay(QWidget):
         )
 
     def on_focus_changed(self, _, new):
-        """
-        Hide the widget when it loses focus.
-        """
-        if not self.isVisible():
+        if not self.isVisible() or new is None or new is self or self.isAncestorOf(new):
             return
-        # When the app is losing focus, the new is None.
-        if new is None or new is self or new in self.findChildren(QWidget):
-            return
-        self.hide()
-
-    def goto_current_song(self):
-        view = self._stacked_layout.currentWidget()
-        assert isinstance(view, PlayerPlaylistView)
-        view.scroll_to_current_song()
+        # The player bar remains usable while browsing the queue.
+        if new is not self._panel and not self._panel.isAncestorOf(new):
+            self.hide()
 
     def enter_songs_radio(self):
         songs = self._app.playlist.list()
@@ -178,11 +183,13 @@ class PlaylistOverlay(QWidget):
             return
         radio_active = self._app.ai.get_active_radio() is not None
         self._ai_radio_config_view.set_visible(
-            radio_active and self._tabbar.currentIndex() == 0
+            radio_active and self._stack.currentIndex() == 0
         )
 
     def _update_curated_radio_view(self):
-        self._curated_radio_view.refresh(self._tabbar.currentIndex() == 0)
+        self._curated_radio_view.refresh(
+            self._stack.currentIndex() == 0, compact=self.height() < self.short_height
+        )
 
     def _show_ai_chat_overlay(self):
         overlay = self._app.ui.ai_chat_overlay
@@ -190,113 +197,123 @@ class PlaylistOverlay(QWidget):
             overlay.show()
             overlay.raise_()
 
-    def show_tab(self, index):
-        if not self.isVisible():
-            return
+    def _update_count(self):
+        count = self._queue_model.rowCount()
+        tab = self._tabs[0]
+        tab.setText(f"{t('playlist-queue')}  {count}")
+        tab.setMaximumWidth(tab.fontMetrics().horizontalAdvance(tab.text()) + 18)
+        if self._stack.currentIndex() == 0:
+            self._set_empty(not count, "playlist-empty")
 
-        view: SongMiniCardListView
-        delegate: SongMiniCardListDelegate
-        if index == 0:
-            self._show_btns()
-            view = self._player_playlist_view
-            delegate = FMCandidatePlaylistDelegate(
-                self._app,
-                view,
-                card_min_width=self.width() - self.width() // 6,
-                card_height=40,
-                card_padding=(5 + SongMiniCardListDelegate.img_padding, 5, 0, 5),
-                card_right_spacing=10,
-            )
-        else:
-            self._hide_btns()
-            model = SongMiniCardListModel(
-                create_reader(self._app.recently_played.list_songs()),
-                fetch_cover_wrapper(self._app),
-            )
-            view = SongMiniCardListView(**self._view_options)
-            view.setModel(model)
-            view.play_song_needed.connect(self._app.playlist.play_model)
-            delegate = SongMiniCardListDelegate(
-                view,
-                card_min_width=self.width() - self.width() // 6,
-                card_height=40,
-                card_padding=(5 + SongMiniCardListDelegate.img_padding, 5, 0, 5),
-                card_right_spacing=10,
-            )
-        view.setItemDelegate(delegate)
-        self._stacked_layout.addWidget(view)
-        self._stacked_layout.setCurrentWidget(view)
+    def _set_empty(self, empty, key):
+        self._empty.setText(t(key))
+        self._empty.setVisible(empty)
+        self._stack.setVisible(not empty)
+
+    def _update_playing(self, *_):
+        if self.isVisible():
+            song = self._app.playlist.current_song
+            for view in (self._player_playlist_view, self._recent_view):
+                view.set_playing_song(song, self._app.ui.player_bar.accent)
+            self._locate.setEnabled(song is not None)
+
+    def show_tab(self, index):
+        self._stack.setCurrentIndex(index)
+        for i, tab in enumerate(self._tabs):
+            tab.setChecked(i == index)
+        for btn in (*self._queue_actions, self._ai_radio_btn):
+            if btn is not None:
+                btn.setVisible(index == 0)
         self._update_curated_radio_view()
         self._update_ai_radio_config_visibility()
+        if index == 0:
+            self._update_count()
+            self._player_playlist_view.locate_current_song()
+        else:
+            songs = self._app.recently_played.list_songs()
+            model = SongMiniCardListModel(
+                create_reader(songs), fetch_cover_wrapper(self._app)
+            )
+            self._recent_view.setModel(model)
+            self._set_empty(not songs, "playlist-recent-empty")
 
-    def _hide_btns(self):
-        for btn in self._btns:
-            btn.hide()
+    def open(self):
+        self._sync_geometry()
+        self.show()
+        self.raise_()
+        self.setFocus()
 
-    def _show_btns(self):
-        for btn in self._btns:
-            btn.show()
+    def _sync_geometry(self):
+        width = self._app.width()
+        compact = width < NowPlayingLayout.compact_width
+        listening = self._app.ui.nowplaying_overlay.isVisible()
+        if compact:
+            panel_width = width
+        elif listening:
+            panel_width = width - width // 2
+        else:
+            panel_width = min(440, max(360, round(width * 0.36)))
+        self._shadow_width = 0 if compact or listening else 8
+        top = 9 if listening and not compact else 0
+        self._layout.setContentsMargins(self._shadow_width, top, 0, 0)
+        height = self._panel.y() if self._panel.isVisible() else self._app.height()
+        self.setGeometry(width - panel_width, 0, panel_width, height)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        was_short = event.oldSize().height() < self.short_height
+        if was_short != (event.size().height() < self.short_height):
+            self._update_curated_radio_view()
 
     def paintEvent(self, e):
-        super().paintEvent(e)
-
         painter = QPainter(self)
-        painter.setPen(Qt.PenStyle.NoPen)
-
-        # Draw shadow effect on the left side.
-        painter.save()
-        shadow_width = self._shadow_width
-        rect = QRect(0, 0, shadow_width, self.height())
-        gradient = QLinearGradient(QPointF(rect.topRight()), QPointF(rect.topLeft()))
-        gradient.setColorAt(0, acolor("black", 70))
-        gradient.setColorAt(0.05, acolor("black", 60))
-        gradient.setColorAt(0.1, acolor("black", 30))
-        gradient.setColorAt(0.2, acolor("black", 5))
-        gradient.setColorAt(1, acolor("black", 0))
-        painter.setBrush(gradient)
-        painter.drawRect(rect)
-        painter.restore()
-
-        # Draw a rect to fill the remain background.
-        painter.setBrush(self.palette().color(QPalette.ColorRole.Base))
-        painter.drawRect(shadow_width, 0, self.width() - shadow_width, self.height())
+        x = self._shadow_width
+        if x:
+            gradient = QLinearGradient(0, 0, x, 0)
+            shade = self.palette().text().color()
+            shade.setAlphaF(0)
+            gradient.setColorAt(0, shade)
+            shade.setAlphaF(0.10)
+            gradient.setColorAt(1, shade)
+            painter.fillRect(0, 0, x, self.height(), gradient)
+        painter.fillRect(x, 0, self.width() - x, self.height(), self.palette().base())
 
     def showEvent(self, e):
         super().showEvent(e)
-        self.show_tab(self._tabbar.currentIndex())
+        self.visibility_changed.emit()
+        self.show_tab(0)
+        self._update_playing()
+
+    def hideEvent(self, e):
+        super().hideEvent(e)
+        self.visibility_changed.emit()
 
     def eventFilter(self, obj, event):
-        """
-        Hide myself when the app is resized.
-        """
-        if obj is self._app and event.type() == QEvent.Type.Resize:
-            self.hide()
+        if self.isVisible() and (
+            event.type() == QEvent.Type.Resize
+            or (obj is self._panel and event.type() == QEvent.Type.Move)
+        ):
+            self._sync_geometry()
         return False
 
 
-class PlaybackModeSwitch(TextButton):
-    def __init__(self, app, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self._app = app
-
-        self.update_text()
+class PlaybackModeSwitch(NowPlayingButton):
+    def __init__(self, app, parent):
+        super().__init__(parent)
+        self._playlist = app.playlist
         self.clicked.connect(self.switch_playback_mode)
-        self._app.playlist.playback_mode_changed.connect(
-            self.on_playback_mode_changed, aioqueue=True
-        )
-        self.setToolTip(t("playback-mode-change"))
+        self._playlist.playback_mode_changed.connect(self._refresh, aioqueue=True)
+        self._playlist.mode_changed.connect(self._refresh, aioqueue=True)
+        self._refresh()
 
     def switch_playback_mode(self):
-        playlist = self._app.playlist
-        index = PlaybackModes.index(playlist.playback_mode)
-        if index < len(PlaybackModes) - 1:
-            new_index = index + 1
-        else:
-            new_index = 0
-        playlist.playback_mode = PlaybackModes[new_index]
+        index = PlaybackModes.index(self._playlist.playback_mode)
+        self._playlist.playback_mode = PlaybackModes[(index + 1) % len(PlaybackModes)]
 
-    def update_text(self):
-        self.setText(PlaybackModeName[self._app.playlist.playback_mode])
-
-    def on_playback_mode_changed(self, _):
-        self.update_text()
+    def _refresh(self, *_):
+        mode = self._playlist.playback_mode
+        self.symbol = mode.name
+        self.setEnabled(self._playlist.mode is not PlaylistMode.fm)
+        self.setToolTip(f"{PlaybackModeName[mode]} · {t('playback-mode-change')}")
+        self.setAccessibleName(self.toolTip())
+        self.update()

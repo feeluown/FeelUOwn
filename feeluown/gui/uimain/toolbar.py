@@ -10,6 +10,7 @@ from feeluown.gui.widgets import (
     SettingsButton,
 )
 from feeluown.gui.widgets.magicbox import MagicBox
+from feeluown.gui.widgets.nowplaying import NowPlayingButton
 from feeluown.i18n import t
 
 if TYPE_CHECKING:
@@ -42,6 +43,10 @@ class BottomPanel(QWidget):
         self._stacked_widget.addWidget(self.magicbox)
         self._stack_switch.hide()
 
+        self.mini_btn = NowPlayingButton(
+            self, icon="compact", tooltip=t("nowplaying-mini")
+        )
+        self.mini_btn.setFixedSize(*ButtonSize)
         self.settings_btn = SettingsButton(length=ButtonSize[0])
 
         # initialize widgets
@@ -62,10 +67,11 @@ class BottomPanel(QWidget):
         self._layout.addWidget(self.back_btn)
         self._layout.addWidget(self.forward_btn)
 
-        self._layout.addSpacing(48)
+        self._layout.addSpacing(22)
         self._layout.addWidget(self._stacked_widget)
         self._layout.addWidget(self._stack_switch)
-        self._layout.addSpacing(32)
+        self._layout.addSpacing(22)
+        self._layout.addWidget(self.mini_btn)
         self._layout.addWidget(self.settings_btn)
 
         # assume the magicbox height is about 30

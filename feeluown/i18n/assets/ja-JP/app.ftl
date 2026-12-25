@@ -194,7 +194,12 @@ track-radio-mode-remove-latest = FM モードでは、現在の { -track } が�
 
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
+playlist-queue = キュー
+playlist-recent = 最近再生
+playlist-empty = キューは空です
+playlist-recent-empty = 再生履歴はありません
 playlist-show = 現在の { playlist } を表示
+playlist-hide = 再生リストを閉じる
 
 # feeluown.gui.components.search
 # ----------------------------------------
@@ -519,6 +524,19 @@ lyric-window-auto-resize = 自動リサイズ
 
 # feeluown.gui.uimain.nowplaying_overlay
 # ----------------------------------------
+nowplaying-title = 再生中
+nowplaying-back = ライブラリに戻る
+nowplaying-mini = ミニ表示に切り替え
+nowplaying-pin = 常に手前に表示
+nowplaying-more = その他の操作
+nowplaying-cover = ジャケット
+nowplaying-idle = 再生中の曲はありません
+nowplaying-larger = 歌詞を大きくする
+nowplaying-smaller = 歌詞を小さくする
+nowplaying-reset = 文字サイズを戻す
+nowplaying-watch = 動画モード
+nowplaying-follow = 再生位置に戻る
+nowplaying-seek = ダブルクリックでここから再生
 similar-tracks = 類似 { -track }
 track-hot-comments = ホットコメント
 movie-mode-exit = ビデオモードを終了
@@ -723,6 +741,7 @@ tray-toggle-playpause = { $action ->
 tray-skip-track-next = 次の曲
 tray-skip-track-prev = 前の曲
 
+tray-show-mini = ミニプレーヤーを表示
 tray-desktop-lyrics = デスクトップ歌詞
 tray-quit-application = 終了
 

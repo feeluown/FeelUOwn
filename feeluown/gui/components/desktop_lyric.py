@@ -12,7 +12,7 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from feeluown.gui.components.nowplaying import NowplayingLyricView
+from feeluown.gui.widgets.lyric import LyricView
 from feeluown.gui.helpers import elided_text, resize_font, to_cover_media_by_source
 from feeluown.utils.aio import run_afn
 
@@ -63,7 +63,17 @@ class _FadingLyricDelegate(QStyledItemDelegate):
         painter.restore()
 
 
-class _DesktopLyricView(NowplayingLyricView):
+class _DesktopLyricView(LyricView):
+    def __init__(self, app, parent):
+        super().__init__(parent)
+        app.live_lyric.lyrics_changed.connect(self.on_lyric_changed, aioqueue=True)
+        app.live_lyric.line_changed.connect(self.on_line_changed)
+        self._alignment = Qt.AlignmentFlag.AlignCenter
+        self._highlight_font_size = 25
+        font = self.font()
+        font.setPixelSize(17)
+        self.setFont(font)
+
     def zoom(self, delta):
         font = self.font()
         old_size = font.pixelSize()

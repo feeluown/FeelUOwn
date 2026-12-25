@@ -194,7 +194,12 @@ track-radio-mode-remove-latest = FM 模式下，如果当前{ -track }是最后�
 
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
+playlist-queue = 队列
+playlist-recent = 最近播放
+playlist-empty = 队列为空
+playlist-recent-empty = 暂无播放记录
 playlist-show = 显示当前{ playlist }
+playlist-hide = 收起播放列表
 
 # feeluown.gui.components.search
 # ----------------------------------------
@@ -519,6 +524,19 @@ lyric-window-auto-resize = 大小自动
 
 # feeluown.gui.uimain.nowplaying_overlay
 # ----------------------------------------
+nowplaying-title = 正在播放
+nowplaying-back = 返回音乐库
+nowplaying-mini = 切换到小窗
+nowplaying-pin = 窗口置顶
+nowplaying-more = 更多操作
+nowplaying-cover = 封面
+nowplaying-idle = 还没有播放歌曲
+nowplaying-larger = 放大歌词
+nowplaying-smaller = 缩小歌词
+nowplaying-reset = 恢复默认字号
+nowplaying-watch = 观看模式
+nowplaying-follow = 回到当前
+nowplaying-seek = 双击从这里播放
 similar-tracks = 相似{ -track }
 track-hot-comments = 热门评论
 movie-mode-exit = 退出视频模式
@@ -723,6 +741,7 @@ tray-toggle-playpause = { $action ->
 tray-skip-track-next = 下一首
 tray-skip-track-prev = 上一首
 
+tray-show-mini = 显示小窗
 tray-desktop-lyrics = 桌面歌词
 tray-quit-application = 退出
 

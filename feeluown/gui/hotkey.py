@@ -16,9 +16,7 @@ class HotkeyManager(QObject):
         ui = self._app.ui
 
         # magicbox
-        QShortcut(KS("Ctrl+F"), app).activated.connect(
-            ui.toolbar.show_and_focus_magicbox
-        )
+        QShortcut(KS("Ctrl+F"), app).activated.connect(self._show_search)
 
         # player
         QShortcut(KS(Qt.Key.Key_Space), app).activated.connect(app.player.toggle)
@@ -54,6 +52,10 @@ class HotkeyManager(QObject):
                 self._app.browser.forward()
                 return True
         return False
+
+    def _show_search(self):
+        self._app.ui.nowplaying_overlay.dismiss()
+        self._app.ui.toolbar.show_and_focus_magicbox()
 
     def _player_forward_a_little(self):
         old_position = self._app.player.position
