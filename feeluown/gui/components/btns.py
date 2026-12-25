@@ -3,8 +3,8 @@ from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
-from PyQt6.QtWidgets import QPushButton, QWidget, QHBoxLayout
-from feeluown.gui.widgets.selfpaint_btn import TriagleButton
+from PyQt6.QtWidgets import QWidget, QHBoxLayout
+from feeluown.gui.widgets.selfpaint_btn import SelfPaintAbstractButton, TriagleButton
 
 from feeluown.player import State
 from feeluown.excs import ProviderIOError
@@ -108,7 +108,7 @@ class WatchButton(TextButton):
         super().showEvent(e)
 
 
-class FavButton(QPushButton):
+class FavButton(SelfPaintAbstractButton):
     def __init__(self, app: "GuiApp", size=(13, 13), parent=None):
         super().__init__(parent=parent)
         self._app = app
@@ -125,11 +125,12 @@ class FavButton(QPushButton):
 
     def paintEvent(self, event):
         path = QPainterPath()
-        path.moveTo(12, 21)
-        path.cubicTo(10, 19, 2, 14, 2, 9)
-        path.cubicTo(2, 3, 9, 2, 12, 7)
-        path.cubicTo(15, 2, 22, 3, 22, 9)
-        path.cubicTo(22, 14, 14, 19, 12, 21)
+        path.moveTo(12, 20)
+        path.cubicTo(10, 18.5, 3, 14, 3, 9)
+        path.cubicTo(3, 4, 8.5, 2, 12, 6.5)
+        path.cubicTo(15.5, 2, 21, 4, 21, 9)
+        path.cubicTo(21, 14, 14, 18.5, 12, 20)
+        path.closeSubpath()
         _paint_button_symbol(self, path, fill=self.isChecked())
 
     def set_model(self, model):
