@@ -1,10 +1,10 @@
 import logging
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import Qt, pyqtSignal
-from PyQt6.QtGui import QPainter, QPalette
+from PyQt6.QtCore import Qt, QRectF, pyqtSignal
+from PyQt6.QtGui import QFont, QPainter, QPalette, QPen
 from PyQt6.QtWidgets import (
-    QFrame, QHBoxLayout, QVBoxLayout, QSizePolicy,
+    QFrame, QHBoxLayout, QVBoxLayout, QSizePolicy, QWidget,
 )
 from feeluown.gui.widgets.cover_label import CoverLabelV2, cover_accent
 from feeluown.gui.widgets.sidebar_icons import draw_collection_pixel_icon
@@ -58,6 +58,43 @@ class ClickableCover(ClickableMixin, CoverLabelV2):
             )
 
 
+class MCPIndicator(QWidget):
+    """Show MCP activity beside the source without changing the seek bar."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setFixedSize(47, 15)  # Include the gap after the source label.
+        self._active = False
+        self.hide()
+
+    def set_activity(self, state):
+        if state == "idle":
+            self.hide()
+            return
+        self._active = state == "active"
+        hint = t("mcp-active" if self._active else "mcp-recent")
+        self.setToolTip(hint)
+        self.setAccessibleName(hint)
+        self.show()
+        self.update()
+
+    def paintEvent(self, event):
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.translate(12, 0)
+            ink = self.palette().text().color()
+            ink.setAlphaF(0.70 if self._active else 0.56)
+            painter.setPen(Qt.PenStyle.NoPen if self._active else QPen(ink, 1.2))
+            painter.setBrush(ink if self._active else Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(QRectF(0.6, 5, 5, 5))
+            font = self.font()
+            font.setPixelSize(11)
+            font.setWeight(QFont.Weight.DemiBold)
+            painter.setFont(font)
+            painter.setPen(ink)
+            painter.drawText(QRectF(8, 0, 27, 15), Qt.AlignmentFlag.AlignCenter, "MCP")
+
+
 class PlayerControlPanel(QFrame):
     accent_changed = pyqtSignal()
 
@@ -102,7 +139,12 @@ class PlayerControlPanel(QFrame):
         self.song_title_label.setSizePolicy(
             QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred
         )
-        self.song_source_label = SongSourceTag(self._app, font_size=11, parent=self)
+        # Now Playing moves this whole group to its header. Only the label
+        # handles the source switcher's context menu.
+        self.source_info = QWidget(self)
+        self.song_source_label = SongSourceTag(self._app, font_size=11)
+        self.mcp_indicator = MCPIndicator(self.source_info)
+        app.mcp_activity_changed.connect(self.mcp_indicator.set_activity)
 
         self.cover_label = ClickableCover(app)
         self.duration_label = DurationLabel(app, parent=self)
@@ -139,6 +181,15 @@ class PlayerControlPanel(QFrame):
     def _setup_ui(self):
         self.cover_label.setFixedSize(44, 44)
         self.song_source_label.setFixedHeight(15)
+        source_layout = QHBoxLayout(self.source_info)
+        source_layout.setContentsMargins(0, 0, 0, 0)
+        source_layout.setSpacing(0)
+        source_layout.addWidget(self.song_source_label)
+        source_layout.addWidget(self.mcp_indicator)
+        source_layout.addStretch()
+        self.source_info.setSizePolicy(
+            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+        )
         if IS_MACOS:
             self.progress_slider.setFixedHeight(25)  # half of parent height
         else:
@@ -164,7 +215,7 @@ class PlayerControlPanel(QFrame):
         info.addSpacing(3)
         info.addWidget(self.song_title_label)
         info.addSpacing(14)
-        info.addWidget(self.song_source_label)
+        info.addWidget(self.source_info)
         info.addStretch()
         info.addSpacing(10)
         info.addWidget(self.like_btn)
@@ -213,17 +264,17 @@ class PlayerControlPanel(QFrame):
         self.media_btns.set_transport_spacing(20 if compact else 8)
         while self._layout.count():
             self._layout.takeAt(0)
-        for widget in (self.cover_label, self.song_title_label, self.song_source_label,
+        for widget in (self.cover_label, self.song_title_label, self.source_info,
                        self.like_btn, self.mv_btn, self.toggle_lyric_btn,
                        self.toggle_watch_btn):
             widget.setVisible(not enabled)
         if not enabled:
             self.like_btn.setParent(self)
-            self.song_source_label.setParent(self)
+            self.source_info.setParent(self)
             self.song_source_label.setForegroundRole(QPalette.ColorRole.WindowText)
             self._layout.addLayout(self._browser_row())
             self.like_btn.show()
-            self.song_source_label.show()
+            self.source_info.show()
             self.song_source_label.set_compact(self.width() < 840)
             return
 

@@ -1,5 +1,6 @@
 from typing import TYPE_CHECKING
 
+from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import QLabel, QMenu
 
 from feeluown.utils.aio import run_afn
@@ -24,6 +25,7 @@ class SongSourceTag(QLabel):
         self._source = self.default_text
         self._bitrate = 0
         self._compact = False
+        self._width_limit = None
 
         self._app.player.metadata_changed.connect(
             self.on_metadata_changed, aioqueue=True
@@ -83,9 +85,10 @@ class SongSourceTag(QLabel):
                     self._bitrate = props.bitrate
         self.update_text()
 
-    def set_compact(self, compact):
-        if self._compact != compact:
+    def set_compact(self, compact, *, width_limit=None):
+        if self._compact != compact or self._width_limit != width_limit:
             self._compact = compact
+            self._width_limit = width_limit
             self.update_text()
 
     def update_text(self):
@@ -93,8 +96,15 @@ class SongSourceTag(QLabel):
         text = source
         if self._source and self._bitrate:
             text += f"   {self._bitrate}kbps"
-        self.setText(source if self._compact else text)
-        self.setToolTip(text if self._compact else "")
+        visible = source if self._compact else text
+        if self._width_limit is not None:
+            metrics = self.fontMetrics()
+            if metrics.horizontalAdvance(visible) > self._width_limit:
+                visible = metrics.elidedText(
+                    source, Qt.TextElideMode.ElideRight, self._width_limit
+                )
+        self.setText(visible)
+        self.setToolTip(text if visible != text else "")
 
     async def _switch_provider(self, provider_id):
         song = self._app.playlist.current_song

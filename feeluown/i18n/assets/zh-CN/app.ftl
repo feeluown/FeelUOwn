@@ -195,6 +195,8 @@ track-radio-mode-remove-latest = FM 模式下，如果当前{ -track }是最后�
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
 playlist-queue = 队列
+mcp-active = MCP 客户端正在访问播放器
+mcp-recent = 最近 1 分钟内有 MCP 客户端访问过播放器
 playlist-recent = 最近播放
 playlist-empty = 队列为空
 playlist-recent-empty = 暂无播放记录

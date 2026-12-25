@@ -58,6 +58,8 @@ class App:
         #    App started signal. Maybe the initialized signal can be removed?
         self.started = Signal()  # App is ready to use, for example, UI is available.
         self.about_to_shutdown = Signal()
+        # Keep the optional MCP SDK out of the GUI import path.
+        self.mcp_activity_changed = Signal()
 
         self.alert_mgr = AlertManager()
         self.request = Request()  # TODO: rename request to http

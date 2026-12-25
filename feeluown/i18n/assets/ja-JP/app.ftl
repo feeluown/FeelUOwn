@@ -195,6 +195,8 @@ track-radio-mode-remove-latest = FM モードでは、現在の { -track } が�
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
 playlist-queue = キュー
+mcp-active = MCP クライアントがプレーヤーに接続中です
+mcp-recent = 過去 1 分以内に MCP クライアントからのアクセスがありました
 playlist-recent = 最近再生
 playlist-empty = キューは空です
 playlist-recent-empty = 再生履歴はありません

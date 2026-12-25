@@ -66,9 +66,21 @@ from feeluown.library.provider_protocol import (
 )
 from feeluown.player.curated_radio import song_key
 from feeluown.serializers import DeserializerError, serialize, deserialize
+from feeluown.server.mcp_activity import MCPActivityMiddleware
 
 
-mcp = MCPServer("FeelUOwn")
+class _FeelUOwnMCPServer(MCPServer):
+    def streamable_http_app(self, *args, **kwargs):
+        # The SDK's lifespan covers a session in v1 but the entire server in v2.
+        # Observe accepted HTTP responses in both versions, including discovery.
+        app = super().streamable_http_app(*args, **kwargs)
+        app.add_middleware(
+            MCPActivityMiddleware, notify=_require_app().mcp_activity_changed.emit
+        )
+        return app
+
+
+mcp = _FeelUOwnMCPServer("FeelUOwn")
 _MAX_RADIO_SONGS = 10
 _PROTOCOLS = (
     SupportsAlbumGet,

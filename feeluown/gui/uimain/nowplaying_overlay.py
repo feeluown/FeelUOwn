@@ -121,7 +121,7 @@ class NowplayingOverlay(QWidget):
         # Keep the original like and source controls, including their signal
         # connections and the source switcher's context menu.
         self._bar.like_btn.setParent(self)
-        self._bar.song_source_label.setParent(self)
+        self._bar.source_info.setParent(self)
         self._on_metadata(self._app.player.current_metadata)
         self._on_lyrics(*self._app.live_lyric.current_lyrics)
         self._on_mv(self._app.playlist.current_song, self._app.playlist.current_song_mv)
@@ -382,6 +382,10 @@ class NowplayingOverlay(QWidget):
     def _place_actions(self, layout):
         w = self.width()
         source = self._bar.song_source_label
+        # Keep source text stable as clients connect and disconnect.
+        reserved = (
+            self._bar.mcp_indicator.width() if self._app.config.ENABLE_MCP_SERVER else 0
+        )
         like = self._bar.like_btn
         self.back_btn.setVisible(not self._compact)
         self.pin_btn.setVisible(self._compact)
@@ -402,8 +406,15 @@ class NowplayingOverlay(QWidget):
                 self.back_btn.fontMetrics().horizontalAdvance(self.back_btn.text()) + 43
             )
             self.back_btn.setGeometry(16, 12, back_width, 38)
-            self.size_btn.setGeometry(layout.split - 118, 14, 36, 34)
-            source_left, source_right, center = 31 + back_width, layout.split - 125, 31
+            source_left, center = 31 + back_width, 31
+            # Borrow the gap before the tabs on narrow two-column windows.
+            size_x = layout.split - 118
+            if reserved:
+                size_x = min(
+                    layout.split - 62, max(size_x, source_left + 100 + reserved)
+                )
+            self.size_btn.setGeometry(size_x, 14, 36, 34)
+            source_right = size_x - 7
             self.lyric_options.setGeometry(w - 82, 12, 62, 38)
             self._place_tabs(layout.split - 8, w - 80)
             actions = layout.actions
@@ -417,9 +428,12 @@ class NowplayingOverlay(QWidget):
             self.mv_btn.setVisible(show_mv)
             self.more_btn.setGeometry(start + 77, y - 16, 32, 32)
         source.setForegroundRole(QPalette.ColorRole.PlaceholderText)
-        source.set_compact(not self._compact and w < 840)
-        source.setGeometry(source_left, center - 7, source_right - source_left, 15)
-        source.show()
+        width = source_right - source_left
+        source.set_compact(
+            not self._compact and w < 840, width_limit=width - reserved
+        )
+        self._bar.source_info.setGeometry(source_left, center - 7, width, 15)
+        self._bar.source_info.show()
         like.show()
 
     def _place_tabs(self, left, right):
