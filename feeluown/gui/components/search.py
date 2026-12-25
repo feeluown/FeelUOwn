@@ -1,33 +1,34 @@
 from datetime import datetime
 
-from PyQt6.QtWidgets import QAbstractItemView, QFrame, QVBoxLayout, QScrollArea
+from PyQt6.QtCore import Qt
+from PyQt6.QtWidgets import QFrame, QLabel, QVBoxLayout, QScrollArea
 
 from feeluown.library import SearchType
 from feeluown.utils.aio import run_afn
 from feeluown.gui.components.overlay import AppOverlayContainer, AppOverlayOptions
 from feeluown.gui.page_containers.table import TableContainer, Renderer
-from feeluown.gui.widgets.img_card_list import ImgCardListDelegate
+from feeluown.gui.widgets.img_card_list import ImgCardListDelegate, ImgCardListView
 from feeluown.gui.widgets.songs import SongsTableView, ColumnsMode
-from feeluown.gui.base_renderer import TabBarRendererMixin
+from feeluown.gui.widgets.tabbar import PageTabRow
 from feeluown.gui.helpers import (
     BgTransparentMixin,
     unify_scroll_area_style,
     set_widget_bg_transparent,
 )
 from feeluown.gui.widgets.magicbox import KeySourceIn, KeyType
-from feeluown.gui.widgets.header import LargeHeader, MidHeader
+from feeluown.gui.widgets.header import MidHeader
 from feeluown.gui.widgets.accordion import Accordion
-from feeluown.gui.widgets.labels import MessageLabel
+from feeluown.gui.widgets.labels import PageTitle
 from feeluown.utils.reader import create_reader
 from feeluown.i18n import t
 
 
 Tabs = [
-    (t("track"), SearchType.so),
-    (t("album"), SearchType.al),
-    (t("musician"), SearchType.ar),
-    (t("playlist"), SearchType.pl),
-    (t("video"), SearchType.vi),
+    (t("track"), SearchType.so, "songs"),
+    (t("album"), SearchType.al, "albums"),
+    (t("musician"), SearchType.ar, "artists"),
+    (t("playlist"), SearchType.pl, "playlists"),
+    (t("video"), SearchType.vi, "videos"),
 ]
 
 
@@ -40,7 +41,7 @@ def get_tab_idx(search_type):
 
 def create_search_result_view(app, song):
     q = f"{song.title} {song.artists_name}"
-    body = SearchResultView(app, transparent_bg=False)
+    body = SearchResultView(app, transparent_bg=False, show_tabs=False)
     view = AppOverlayContainer(
         app,
         body,
@@ -60,7 +61,7 @@ class SearchResultView(QScrollArea):
         await view.search_and_render(q, search_type, source_in)
     """
 
-    def __init__(self, app, transparent_bg=True, parent=None):
+    def __init__(self, app, transparent_bg=True, parent=None, *, show_tabs=True):
         super().__init__(parent=parent)
 
         self.setWidgetResizable(True)
@@ -70,6 +71,7 @@ class SearchResultView(QScrollArea):
             set_widget_bg_transparent(self)
 
         self.body = Body(app)
+        self.body.page_tabs.setVisible(show_tabs)
         self.setWidget(self.body)
 
     def fillable_bg_height(self):
@@ -86,18 +88,26 @@ class Body(QFrame, BgTransparentMixin):
 
         self._app = app
 
-        self.title = LargeHeader()
-        self.hint = MessageLabel()
+        self.q = ""
+        self.title = PageTitle()
+        self.hint = QLabel()
+        self.hint.setTextFormat(Qt.TextFormat.PlainText)
+        self.hint.setWordWrap(True)
+        self.hint.setObjectName("detail_meta")
         self.accordion = Accordion()
+        self.page_tabs = PageTabRow()
+        self.page_tabs.tabs.currentChanged.connect(self.render_by_tab_index)
 
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(20, 0, 20, 0)
         self._layout.setSpacing(0)
-        self._layout.addSpacing(30)
+        self._layout.addSpacing(18)
         self._layout.addWidget(self.title)
         self._layout.addSpacing(10)
         self._layout.addWidget(self.hint)
-        self._layout.addSpacing(10)
+        self._layout.addSpacing(7)
+        self._layout.addWidget(self.page_tabs)
+        self._layout.addSpacing(16)
         self._layout.addWidget(self.accordion)
         self._layout.addStretch(0)
 
@@ -106,9 +116,11 @@ class Body(QFrame, BgTransparentMixin):
         view = self
         app = self._app
 
-        self.title.setText(t("track-search", keyword=q))
+        self.q = q
+        self.title.set_src_text(t("track-search", keyword=q))
 
         tab_index = get_tab_idx(search_type)
+        self.page_tabs.set_tabs([tab[0] for tab in Tabs], tab_index)
         succeed = 0
         start = datetime.now()
         is_first = True  # Is first search result.
@@ -117,7 +129,7 @@ class Body(QFrame, BgTransparentMixin):
         else:
             source_count = len(app.library.list())
         hint_msgs = [t("track-searching", providerCount=source_count)]
-        view.hint.show_msg("\n".join(hint_msgs))
+        view.hint.setText("\n".join(hint_msgs))
         async for result in app.library.a_search(
             q, type_in=search_type, source_in=source_in, return_err=True
         ):
@@ -129,42 +141,45 @@ class Body(QFrame, BgTransparentMixin):
                         errorMessage=result.err_msg,
                     )
                 )
-                view.hint.show_msg("\n".join(hint_msgs))
+                view.hint.setText("\n".join(hint_msgs))
+                continue
+
+            attrname = Tabs[tab_index][2]
+            objects = getattr(result, attrname)
+            if not objects:
+                hint_msgs.append(
+                    t("track-search-result-empty", providerName=result.source)
+                )
+                view.hint.setText("\n".join(hint_msgs))
                 continue
 
             table_container = TableContainer(app, view.accordion)
-            table_container.layout().setContentsMargins(0, 0, 0, 0)
+            layout = table_container.layout()
+            assert layout is not None
+            layout.setContentsMargins(0, 0, 0, 0)
 
             # HACK: set fixed row for tables.
             # pylint: disable=protected-access
             for table in table_container._tables:
-                assert isinstance(table, QAbstractItemView)
-                delegate = table.itemDelegate()
-                if isinstance(delegate, ImgCardListDelegate):
+                if isinstance(table, ImgCardListView):
+                    delegate = table.itemDelegate()
+                    assert isinstance(delegate, ImgCardListDelegate)
                     table.set_fixed_row_count(2)
                     delegate.update_settings("card_min_width", 140)
                 elif isinstance(table, SongsTableView):
                     table.set_fixed_row_count(8)
-                    table.set_row_height(table.verticalHeader().defaultSectionSize())
+                    header = table.verticalHeader()
+                    assert header is not None
+                    table.set_row_height(header.defaultSectionSize())
 
-            renderer = SearchResultRenderer(q, tab_index, source_in=source_in)
+            renderer = Renderer()
             await table_container.set_renderer(renderer)
-            _, search_type, attrname, show_handler = renderer.tabs[tab_index]
-            objects = getattr(result, attrname) or []
-            if not objects:  # Result is empty.
-                hint_msgs.append(
-                    t("track-search-result-empty", providerName=result.source)
-                )
-                view.hint.show_msg("\n".join(hint_msgs))
-                continue
-
             succeed += 1
+            reader = create_reader(objects)
             if search_type is SearchType.so:
-                show_handler(  # type: ignore[operator]
-                    create_reader(objects), columns_mode=ColumnsMode.playlist
-                )
+                renderer.show_songs(reader, columns_mode=ColumnsMode.playlist)
             else:
-                show_handler(create_reader(objects))  # type: ignore[operator]
+                getattr(renderer, f"show_{attrname}")(reader)
             source = objects[0].source
             provider = app.library.get(source)
             provider_name = provider.name
@@ -180,28 +195,10 @@ class Body(QFrame, BgTransparentMixin):
             0,
             t("track-search-done", resultCount=succeed, timeCost=time_cost),
         )
-        view.hint.show_msg("\n".join(hint_msgs))
-
-
-class SearchResultRenderer(Renderer, TabBarRendererMixin):
-    def __init__(self, q, tab_index, source_in=None):
-        self.q = q
-        self.tab_index = tab_index
-        self.source_in = source_in
-
-        self.tabs = [
-            (*Tabs[0], "songs", self.show_songs),
-            (*Tabs[1], "albums", self.show_albums),
-            (*Tabs[2], "artists", self.show_artists),
-            (*Tabs[3], "playlists", self.show_playlists),
-            (*Tabs[4], "videos", self.show_videos),
-        ]
-
-    async def render(self):
-        self.render_tab_bar()
+        view.hint.setText("\n".join(hint_msgs))
 
     def render_by_tab_index(self, tab_index):
-        search_type = self.tabs[tab_index][1]
+        search_type = Tabs[tab_index][1]
         self._app.browser.local_storage[KeyType] = search_type.value
         query = {"q": self.q, "type": search_type.value}
         source_in = self._app.browser.local_storage.get(KeySourceIn, None)

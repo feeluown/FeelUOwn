@@ -10,6 +10,7 @@ playlist = Playlist
 recently-played = Recently Played
 unknown = Unknown
 description = Description
+description-empty = No description available.
 
 -error = Error
 -info = Note
@@ -375,27 +376,15 @@ album-filter-compilation-retrospective = Compilation/Retrospective
 
 ## dateTime: [date, datetime]
 ## https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat
-meta-created-at =
-    🕛 Created at
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "short") }
-    </code>
-meta-updated-at =
-    🕛 Updated at
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "short") }
-    </code>
-meta-released-at =
-    🕛 Released at
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "short") }
-    </code>
+meta-created-at = Created at { DATETIME($dateTime) }
+meta-updated-at = Updated at { DATETIME($dateTime) }
+meta-released-at = Released at { DATETIME($dateTime) }
 
 ## songsCount: [int] number of songs, -1 for unknown
 meta-amount-songs = { $songsCount ->
     [-1] Unknown
     [0] No songs
-    *[other] <code style="font-size: medium">{ $songsCount }</code> songs
+    *[other] { $songsCount } songs
 }
 
 # feeluown.gui.widgets.songs
@@ -617,7 +606,8 @@ playlist-name = { -track-list } Name
 # ----------------------------------------
 track-lyrics = Lyrics
 track-start-play = Play
-track-webpage-url-copy = Copy webpage URL
+track-webpage-url-copy = Copy link
+similar-tracks-empty = No similar tracks found.
 track-belongs-album = { -album(capitalization: "uppercase") }
 release-date = Release date
 track-genre = Genre

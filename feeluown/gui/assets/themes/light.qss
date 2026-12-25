@@ -8,6 +8,25 @@ TopPanel {
 MagicBox {
     background: rgba(0, 0, 0, 14);
 }
+MagicBox[onCover="true"] {
+    background: rgba(255, 255, 255, 172);
+    placeholder-text-color: rgba(0, 0, 0, 180);
+}
+MagicBox[onCover="true"]:!focus {
+    border: 1px solid rgba(0, 0, 0, 36);
+}
+#detail_meta {
+    color: rgba(0, 0, 0, 180);
+}
+TextButton[pageAction="secondary"] {
+    background: rgba(0, 0, 0, 15);
+}
+TextButton[pageAction="secondary"]:hover {
+    background: rgba(0, 0, 0, 28);
+}
+TextButton[pageAction="secondary"]:pressed {
+    background: rgba(0, 0, 0, 42);
+}
 #panel_source, PlayerControlPanel SongSourceTag, PlayerControlPanel DurationLabel {
     color: #505050;
 }

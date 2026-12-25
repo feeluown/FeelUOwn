@@ -17,6 +17,25 @@ Separator {
 MagicBox {
     background: rgba(255, 255, 255, 16);
 }
+MagicBox[onCover="true"] {
+    background: rgba(18, 18, 22, 105);
+    placeholder-text-color: rgba(255, 255, 255, 180);
+}
+MagicBox[onCover="true"]:!focus {
+    border: 1px solid rgba(255, 255, 255, 36);
+}
+#detail_meta {
+    color: rgba(255, 255, 255, 180);
+}
+TextButton[pageAction="secondary"] {
+    background: rgba(255, 255, 255, 15);
+}
+TextButton[pageAction="secondary"]:hover {
+    background: rgba(255, 255, 255, 28);
+}
+TextButton[pageAction="secondary"]:pressed {
+    background: rgba(255, 255, 255, 42);
+}
 #panel_source, PlayerControlPanel SongSourceTag, PlayerControlPanel DurationLabel {
     color: #aaa;
 }
