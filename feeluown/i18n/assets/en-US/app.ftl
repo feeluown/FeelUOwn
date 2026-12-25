@@ -196,6 +196,8 @@ track-radio-mode-remove-latest = In FM mode, if the current { -track } is the la
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
 playlist-queue = Queue
+mcp-active = An MCP client is connected to the player
+mcp-recent = An MCP client accessed the player in the last minute
 playlist-recent = Recent
 playlist-empty = The queue is empty
 playlist-recent-empty = No recently played songs

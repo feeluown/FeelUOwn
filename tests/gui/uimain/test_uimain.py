@@ -275,14 +275,25 @@ def test_show_bitrate(qtbot, app_mock):
     app_mock.player.current_media = Media('http://', bitrate=100)
     w = PlayerControlPanel(app_mock)
     qtbot.addWidget(w)
-    metadata = {'title': 'xx'}
-    w.song_source_label.on_metadata_changed(metadata)
-    assert '100kbps' in w.song_source_label.text()
-    w.song_source_label.set_compact(True)
-    assert '100kbps' not in w.song_source_label.text()
-    assert '100kbps' in w.song_source_label.toolTip()
-    w.song_source_label.set_compact(False)
-    assert '100kbps' in w.song_source_label.text()
+    label = w.song_source_label
+    label.on_metadata_changed({'title': 'xx'})
+    full_text = label.text()
+    assert '100kbps' in full_text
+    label.set_compact(True)
+    source = label.text()
+    assert '100kbps' not in source
+    assert label.toolTip() == full_text
+
+    # A narrow header drops the bitrate before shortening the source name.
+    width = label.fontMetrics().horizontalAdvance(source)
+    label.set_compact(False, width_limit=width + 1)
+    assert label.text() == source
+    label.set_compact(False, width_limit=width // 2)
+    assert label.text() != source
+    assert label.toolTip() == full_text
+    label.set_compact(False)
+    assert label.text() == full_text
+    assert not label.toolTip()
 
 
 @pytest.mark.asyncio
