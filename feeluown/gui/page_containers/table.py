@@ -4,7 +4,7 @@ import warnings
 from contextlib import suppress
 from typing import List
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QEvent, Qt
 from PyQt6.QtGui import QImage, QPixmap, QPalette
 from PyQt6.QtWidgets import QFrame, QVBoxLayout, QLabel, QApplication, QWidget
 from requests.exceptions import RequestException  # type: ignore[import]
@@ -50,7 +50,7 @@ from feeluown.gui.widgets.songs import (
 from feeluown.gui.widgets.comment_list import CommentListView, CommentListModel
 from feeluown.gui.widgets.meta import TableMetaWidget
 from feeluown.gui.widgets.table_toolbar import SongsTableToolbar
-from feeluown.gui.widgets.tabbar import TableTabBarV2
+from feeluown.gui.widgets.tabbar import PageTabRow, TableTabBarV2
 
 logger = logging.getLogger(__name__)
 
@@ -97,9 +97,13 @@ class Renderer:
         )
         await self.show_cover_media(cover_media, cover_uid, as_background=as_background)
 
-    async def show_cover_media(self, cover_media: Media, cover_uid, as_background=False):
+    async def show_cover_media(
+        self, cover_media: Media, cover_uid, as_background=False
+    ):
         app = self._app
         content = await app.img_mgr.get(cover_media, cover_uid)
+        if not content or not self.container.is_current(self):
+            return
         img = QImage()
         img.loadFromData(content)
         pixmap = QPixmap(img)
@@ -110,7 +114,7 @@ class Renderer:
             else:
                 self._app.ui.right_panel.show_background_image(None)
                 self.meta_widget.set_cover_image(img)
-            self._app.ui.table_container.updateGeometry()
+            self.container.updateGeometry()
 
     def show_albums(self, reader):
         self._show_model_with_cover(
@@ -143,6 +147,8 @@ class Renderer:
             reader, fetch_cover_wrapper(self._app), source_name_map=source_name_map
         )
         filter_model.setSourceModel(model)
+        if isinstance(filter_model, AlbumFilterProxyModel):
+            self.toolbar.filter_albums_needed.connect(filter_model.filter_by_types)
         table.setModel(filter_model)
         table.scrollToTop()
         disconnect_slots_if_has(self._app.ui.magicbox.filter_text_changed)
@@ -207,13 +213,15 @@ class SongsCollectionRenderer(Renderer):
 
         # only show tabbar if description is not empty
         if self.collection.description:
-            self.tabbar.show()
-            # FIXME: maybe add a playlist/collection mode for tabbar
-            self.tabbar.album_mode()
-            self.tabbar.show_songs_needed.connect(self._show_songs)
-            self.tabbar.show_desc_needed.connect(
-                lambda: self.show_desc(self.collection.description)
+            self.container.set_page_tabs(
+                [t("description"), t("track")], 1, self._switch_tab
             )
+
+    def _switch_tab(self, index):
+        if index == 0:
+            self.show_desc(self.collection.description)
+        else:
+            self._show_songs()
 
     def _show_songs(self):
         """filter model with other type"""
@@ -238,11 +246,6 @@ class AlbumsCollectionRenderer(Renderer):
         self.reader = reader
 
     async def render(self):
-        # always bind signals first
-        self.toolbar.filter_albums_needed.connect(
-            lambda types: self.albums_table.model().filter_by_types(types)
-        )
-
         self.show_albums(self.reader)
 
 
@@ -266,7 +269,7 @@ class DescLabel(QLabel):
     def __init__(self, parent=None):
         super().__init__(parent=parent)
 
-        self.setContentsMargins(30, 15, 30, 10)
+        self.setContentsMargins(0, 0, 0, 16)
         self.setWordWrap(True)
         self.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
 
@@ -287,6 +290,7 @@ class TableContainer(QFrame, BgTransparentMixin):
         self._extra = None
         self.toolbar = SongsTableToolbar()
         self.tabbar = TableTabBarV2()
+        self.page_tabs = PageTabRow(self.toolbar)
         self.meta_widget = TableMetaWidget(app=self._app, parent=self)
         self.songs_table = SongsTableView(app=self._app, parent=self)
         self.albums_table = AlbumCardListView(parent=self)
@@ -341,6 +345,7 @@ class TableContainer(QFrame, BgTransparentMixin):
 
     def _setup_ui(self):
         self.current_table = None
+        self.meta_widget.add_tabbar(self.tabbar)
         self.tabbar.hide()
         self.desc_widget.hide()
 
@@ -348,19 +353,58 @@ class TableContainer(QFrame, BgTransparentMixin):
         self._v_layout = QVBoxLayout()
 
         self._v_layout.addWidget(self.meta_widget)
-        self._v_layout.addSpacing(15)
-        self._v_layout.addWidget(self.toolbar)
-        self._v_layout.addWidget(self.desc_widget)
+        self._v_layout.setSpacing(7)
+        self._v_layout.addWidget(self.page_tabs)
 
         # Since QTableView has a margin on the left and right(see SongsTableDelegate),
         # so set the v_layout left margin to same value(0) to align widgets.
         self._v_layout.setContentsMargins(0, 0, 0, 0)
         self._layout.addLayout(self._v_layout)
+        self._layout.addWidget(self.desc_widget)
         for table in self._tables:
             self._layout.addWidget(table)
         self._layout.addStretch(0)
         self._layout.setContentsMargins(20, 0, 20, 0)
         self._layout.setSpacing(0)
+        self.page_tabs.raise_()
+
+    @property
+    def header_spacing(self):
+        return self._v_layout.spacing()
+
+    def set_page_tabs(self, labels, current, on_change):
+        tabs = self.page_tabs.tabs
+        disconnect_slots_if_has(tabs.currentChanged)
+        self.page_tabs.set_tabs(labels, current)
+        if len(labels) > 1:
+            tabs.currentChanged.connect(on_change)
+        # Leave room between the underline and the first row.
+        has_tabs = len(labels) > 1
+        self._v_layout.setSpacing(7 if has_tabs else 16)
+        self.page_tabs.setContentsMargins(0, 0, 0, 16 if has_tabs else 0)
+        self.toolbar.setContentsMargins(0, 0, 0, 0 if has_tabs else 10)
+
+    def event(self, event):
+        result = super().event(event)
+        if event.type() in (
+            QEvent.Type.Move,
+            QEvent.Type.Resize,
+            QEvent.Type.LayoutRequest,
+        ):
+            self._position_tabs()
+        return result
+
+    def _position_tabs(self):
+        # The scroll area moves the whole container. Keep the row in its layout
+        # slot until it reaches the top of the viewport.
+        row = self.page_tabs
+        if row.tabs.isHidden():
+            return
+        top = 0
+        if not self.meta_widget.isHidden():
+            top = self.meta_widget.geometry().bottom() + 1 + self.header_spacing
+        row.set_pinned(-self.y() > top)
+        row.move(row.x(), max(top, -self.y()))
 
     @property
     def current_extra(self):
@@ -375,7 +419,7 @@ class TableContainer(QFrame, BgTransparentMixin):
             del self._extra
         self._extra = extra
         if self._extra is not None:
-            self._layout.insertWidget(1, self._extra)
+            self._layout.insertWidget(2, self._extra)
 
     @property
     def current_table(self):
@@ -407,7 +451,10 @@ class TableContainer(QFrame, BgTransparentMixin):
             self._table.setModel(None)
         self._table = table
 
-    async def set_renderer(self, renderer):
+    def is_current(self, renderer):
+        return self._renderer is renderer and self.isVisibleTo(self.window())
+
+    async def set_renderer(self, renderer, *, keep_header=False):
         """set ui renderer
 
         TODO: add lock for set_renderer
@@ -420,15 +467,19 @@ class TableContainer(QFrame, BgTransparentMixin):
         # tear down last renderer
         if self._renderer is not None:
             await self._renderer.tearDown()
-        self.meta_widget.hide()
-        self.meta_widget.clear()
-        self.meta_widget.add_tabbar(self.tabbar)
+        self.set_page_tabs([], 0, None)
+        self.page_tabs.set_pinned(False)
+        self.desc_widget.hide()
+        # Keep the artwork in place when only the active tab changes.
+        if not keep_header:
+            self.meta_widget.hide()
+            self.meta_widget.clear()
+            if self is self._app.ui.table_container:
+                self._app.ui.right_panel.show_background_image(None)
         self.tabbar.hide()
         self.tabbar.restore_default()
         self.current_table = None
         self.current_extra = None
-        # clean right_panel background image
-        self._app.ui.right_panel.show_background_image(None)
         # disconnect songs_table signal
         signals = (
             self.tabbar.show_contributed_albums_needed,
@@ -438,6 +489,7 @@ class TableContainer(QFrame, BgTransparentMixin):
             self.tabbar.show_playlists_needed,
             self.tabbar.show_videos_needed,
             self.tabbar.show_desc_needed,
+            self.toolbar.filter_albums_needed,
             self.artists_table.remove_item_needed,
             self.albums_table.remove_item_needed,
             self.playlists_table.remove_item_needed,
@@ -448,6 +500,7 @@ class TableContainer(QFrame, BgTransparentMixin):
 
         # unbind some callback function
         self.songs_table.remove_song_func = None
+        self.toolbar.filter_albums_combobox.setCurrentIndex(0)
 
         # secondly, prepare environment
         self.show()

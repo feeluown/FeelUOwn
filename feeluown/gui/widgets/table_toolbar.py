@@ -16,7 +16,8 @@ class SongsTableToolbar(QWidget):
 
         self._tmp_buttons = []
 
-        self.play_all_btn = TextButton(t("play-all-button"), self)
+        self.play_all_btn = TextButton(self._play_all_text(), self, height=32)
+        self.play_all_btn.setProperty("pageAction", "secondary")
         self.play_all_btn.clicked.connect(self.play_all_needed.emit)
 
         self.play_all_btn.setObjectName("play_all")
@@ -39,6 +40,10 @@ class SongsTableToolbar(QWidget):
         self.filter_albums_combobox.setMinimumContentsLength(8)
         self.filter_albums_combobox.hide()
         self._setup_ui()
+
+    @staticmethod
+    def _play_all_text():
+        return "▶︎  " + t("play-all-button")
 
     def albums_mode(self):
         self._before_change_mode()
@@ -69,7 +74,7 @@ class SongsTableToolbar(QWidget):
     def enter_state_playall_end(self):
         self.play_all_btn.setText(t("play-all-button-fetch-done"))
         self.play_all_btn.setEnabled(True)
-        self.play_all_btn.setText(t("play-all-button"))
+        self.play_all_btn.setText(self._play_all_text())
 
     def add_tmp_button(self, button):
         """Append text button"""
@@ -83,7 +88,7 @@ class SongsTableToolbar(QWidget):
 
     def _setup_ui(self):
         self._layout = QHBoxLayout(self)
-        self._layout.setContentsMargins(0, 0, 0, 10)
+        self._layout.setContentsMargins(0, 0, 0, 0)
         self._layout.addWidget(self.play_all_btn)
         self._layout.addStretch(0)
         self._layout.addWidget(self.filter_albums_combobox)

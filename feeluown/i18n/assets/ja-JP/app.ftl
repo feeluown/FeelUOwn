@@ -10,6 +10,7 @@ playlist = プレイリスト
 recently-played = 最近再生
 unknown = 不明
 description = 説明
+description-empty = 説明はありません。
 
 -error = エラー
 -info = 情報
@@ -354,27 +355,15 @@ album-filter-compilation-retrospective = コンピレーション/ベスト
 
 ## dateTime: [date, datetime]
 ## https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat
-meta-created-at =
-    🕛 作成日時
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
-meta-updated-at =
-    🕛 更新日時
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
-meta-released-at =
-    🕛 リリース日時
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
+meta-created-at = 作成日時 { DATETIME($dateTime) }
+meta-updated-at = 更新日時 { DATETIME($dateTime) }
+meta-released-at = リリース日時 { DATETIME($dateTime) }
 
 ## songsCount: [int] number of songs, -1 for unknown
 meta-amount-songs = { $songsCount ->
     [-1] 不明
     [0] 曲なし
-    *[other] <code style="font-size: medium">{ $songsCount }</code> 曲
+    *[other] { $songsCount } 曲
 }
 
 # feeluown.gui.widgets.volume_button
@@ -608,7 +597,8 @@ playlist-name = { -track-list } 名
 # ----------------------------------------
 track-lyrics = 歌詞
 track-start-play = 再生
-track-webpage-url-copy = ウェブページの URL をコピー
+track-webpage-url-copy = リンクをコピー
+similar-tracks-empty = 似ている曲がありません。
 track-belongs-album = 所属 { -album }
 release-date = 発売日
 track-genre = ジャンル

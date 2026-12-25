@@ -1,249 +1,175 @@
-from feeluown.library import (
-    V2SupportedModelTypes,
-    AlbumModel,
-    SupportsAlbumSongsReader,
-    SupportsPlaylistRemoveSong,
-    SupportsArtistAlbumsReader,
-    SupportsArtistContributedAlbumsReader,
-    SupportsPlaylistSongsReader,
-    SupportsArtistSongsReader,
-)
-from feeluown.utils.aio import run_fn, run_afn
-from feeluown.utils.reader import create_reader
-from feeluown.library import ModelType, reverse
+import asyncio
+import logging
 
+from requests.exceptions import RequestException
+
+from feeluown.excs import ResourceNotFound
 from feeluown.gui.base_renderer import TabBarRendererMixin
 from feeluown.gui.page_containers.table import Renderer
 from feeluown.gui.widgets.songs import ColumnsMode
 from feeluown.i18n import t
+from feeluown.library import (
+    ModelType,
+    SupportsAlbumSongsReader,
+    SupportsArtistAlbumsReader,
+    SupportsArtistContributedAlbumsReader,
+    SupportsArtistSongsReader,
+    SupportsPlaylistRemoveSong,
+    SupportsPlaylistSongsReader,
+    reverse,
+)
+from feeluown.utils.aio import run_fn, run_afn
+from feeluown.utils.reader import create_reader
 from .template import render_error_message
+
+logger = logging.getLogger(__name__)
 
 
 async def render(req, **kwargs):
     app = req.ctx["app"]
     model = req.ctx["model"]
-
-    app.ui.page_view.set_body(app.ui.page_view.table_container)
-
-    # FIXME: handle NotSupported exception here and in renderer.
-    # FIXME: handle ProviderIOError and RequestException.
-    if ModelType(model.meta.model_type) in V2SupportedModelTypes:
-        if model.meta.model_type == ModelType.album:
-            album = await run_fn(app.library.album_upgrade, model)
-            tab_index = int(req.query.get("tab_index", 1))
-            al_renderer = AlbumRenderer(album, tab_index)
-            await app.ui.table_container.set_renderer(al_renderer)
-        elif model.meta.model_type == ModelType.artist:
-            artist = await run_fn(app.library.artist_upgrade, model)
-            tab_index = int(req.query.get("tab_index", 1))
-            ar_renderer = ArtistRenderer(artist, tab_index)
-            await app.ui.table_container.set_renderer(ar_renderer)
-        elif model.meta.model_type == ModelType.playlist:
-            playlist = await run_fn(app.library.playlist_upgrade, model)
-            tab_index = int(req.query.get("tab_index", 1))
-            pl_renderer = PlaylistRenderer(playlist, tab_index)
-            await app.ui.table_container.set_renderer(pl_renderer)
-        else:
-            assert False, "this should not be called"
-            await app.ui.table_container.set_renderer(None)
-    else:
-        assert False, "can't render this type of model"
+    page = req.uri
+    app.ui.page_view.set_body(app.ui.table_container)
+    upgrade, renderer_cls = {
+        ModelType.artist: (app.library.artist_upgrade, ArtistRenderer),
+        ModelType.album: (app.library.album_upgrade, AlbumRenderer),
+        ModelType.playlist: (app.library.playlist_upgrade, PlaylistRenderer),
+    }[model.meta.model_type]
+    try:
+        model = await run_fn(upgrade, model)
+    except (ResourceNotFound, RequestException) as exc:
+        if page == app.browser.current_page:
+            await render_error_message(
+                app, t("provider-network-error", errorMessage=str(exc))
+            )
+        return
+    if page == app.browser.current_page:
+        renderer = renderer_cls(model, int(req.query.get("tab_index", 1)))
+        table = app.ui.table_container
+        await table.set_renderer(renderer, keep_header=table.meta_widget.model == model)
 
 
-class ModelTabBarRendererMixin(TabBarRendererMixin):
+class ModelRenderer(Renderer, TabBarRendererMixin):
+    def __init__(self, model, tab_index=1):
+        self.model = model
+        self.tab_index = tab_index
+        self.tabs = [(t("description"),), (t("track"),)]
+
     def render_by_tab_index(self, tab_index):
-        self._app.browser.goto(
-            model=self.model,  # type: ignore[attr-defined]
-            query={"tab_index": tab_index},
-        )
-
-
-class ArtistRenderer(Renderer, ModelTabBarRendererMixin):
-    def __init__(self, artist, tab_index):
-        self.model = artist
-        self.tab_index = tab_index
-        self.tabs = [
-            (t("description"),),
-            (t("track"),),
-            (t("album"),),
-            (t("track-contributed-albums"),),
-        ]
+        self._app.browser.goto(model=self.model, query={"tab_index": tab_index})
 
     async def render(self):
-        artist = self.model
-        tab_index = self.tab_index
-
-        # fetch and render basic metadata
-        self.meta_widget.title = await run_fn(lambda: artist.name)
+        self.meta_widget.title = self.model.name
         self.meta_widget.model = self.model
-        self.meta_widget.source = self._get_source_alias(artist.source)
+        self.meta_widget.source = self._get_source_alias(self.model.source)
         self.meta_widget.show()
-
         self.render_tab_bar()
+        await asyncio.gather(self._show_cover(), self._show_tab())
 
-        if tab_index == 0:
-            self.show_desc(self.model.description)
-        elif tab_index == 1:
-            await self._show_songs()
-        elif tab_index in (2, 3):
-            contributed = tab_index == 3
-            self.toolbar.filter_albums_needed.connect(
-                lambda types: self.albums_table.model().filter_by_types(types)
-            )
+    async def _show_cover(self):
+        try:
+            media = await run_fn(self._app.library.model_get_cover_media, self.model)
+            if media and self.container.is_current(self):
+                await self.show_cover_media(
+                    media,
+                    reverse(self.model) + "/cover",
+                    as_background=self.model.meta.model_type == ModelType.artist,
+                )
+        except (ResourceNotFound, RequestException):
+            logger.warning("Could not load cover for %s", self.model, exc_info=True)
 
-            source = artist.source
-            provider = self._app.library.get(source)
-            if contributed is False and isinstance(
-                provider, SupportsArtistAlbumsReader
-            ):
-                reader = await run_fn(provider.artist_create_albums_rd, artist)
-            elif isinstance(provider, SupportsArtistContributedAlbumsReader):
-                reader = await run_fn(
-                    provider.artist_create_contributed_albums_rd, artist
-                )  # noqa
-            else:
-                if contributed:
-                    await render_error_message(
-                        self._app,
-                        t("provider-unsupported-fetch-artist-contributed-works"),
-                    )
-                else:
-                    await render_error_message(
-                        self._app, t("provider-unsupported-fetch-artist-works")
-                    )
-                return
-            self.toolbar.show()
-            self.show_albums(reader)
-
-        # finally, we render cover
-        cover_media = await run_fn(self._app.library.model_get_cover_media, artist)
-        if cover_media:
-            await self.show_cover_media(
-                cover_media, reverse(artist) + "/cover", as_background=True
-            )
-
-    async def _show_songs(self):
-        artist = self.model
-        provider = self._app.library.get(artist.source)
-        if not isinstance(provider, SupportsArtistSongsReader):
-            await render_error_message(
-                self._app, t("provider-unsupported-fetch-artist")
-            )
-            return
-
-        async def cb():
-            reader = await run_fn(provider.artist_create_songs_rd, artist)
-            self.__show_songs(reader)
-
-        await cb()
-        self.tabbar.show_songs_needed.connect(lambda: run_afn(cb))
-
-    def __show_songs(self, reader):
-        self.show_songs(reader=reader, show_count=True, columns_mode=ColumnsMode.artist)
-
-
-class AlbumRenderer(Renderer, ModelTabBarRendererMixin):
-    def __init__(self, album, tab_index):
-        self.model = album
-        self.tab_index = tab_index
-        self.tabs = [
-            (t("description"),),
-            (t("track"),),
-        ]
-
-    async def render(self):
-        album: AlbumModel = self.model
-        tab_index = self.tab_index
-
-        if album.released:
-            self.meta_widget.released_at = album.released
-
-        self.meta_widget.title = album.name
-        self.meta_widget.model = self.model
-        self.meta_widget.creator = album.artists_name
-        self.meta_widget.source = self._get_source_alias(album.source)
-        self.meta_widget.show()
-
-        self.render_tab_bar()
-
-        if tab_index == 0:
-            self.show_desc(self.model.description)
-        else:
-            if album.songs:
-                reader = create_reader(album.songs)
-            else:
-                if album.song_count == 0:
-                    reader = create_reader([])
-                else:
-                    provider = self._app.library.get(album.source)
-                    if isinstance(provider, SupportsAlbumSongsReader):
-                        reader = await run_fn(provider.album_create_songs_rd, album)
-                    else:
-                        await render_error_message(
-                            self._app, t("provider-unsupported-fetch-album")
-                        )
-                        return
-            self.meta_widget.songs_count = reader.count
-            self.show_songs(reader, columns_mode=ColumnsMode.album)
-
-        # fetch cover and description
-        cover_media = await run_fn(self._app.library.model_get_cover_media, album)
-        if cover_media:
-            run_afn(self.show_cover_media, cover_media, reverse(album, "/cover"))
-
-
-class PlaylistRenderer(Renderer, ModelTabBarRendererMixin):
-    def __init__(self, playlist, tab_index=0):
-        self.playlist = playlist
-        self.model = playlist
-        self.tab_index = tab_index
-        self.tabs = [
-            (t("description"),),
-            (t("track"),),
-        ]
-
-    async def render(self):
-        playlist = self.playlist
-
-        # show playlist title
-        self.meta_widget.show()
-        self.meta_widget.title = playlist.name
-        self.meta_widget.model = self.playlist
-        self.meta_widget.source = self._get_source_alias(playlist.source)
-        self.render_tab_bar()
-
+    async def _show_tab(self):
         if self.tab_index == 0:
-            desc = playlist.description or str(t("description") + " " + t("unknown"))
-            self.show_desc(desc)
-        else:
-            await self._show_songs()
-
-        # show playlist cover
-        cover_media = await run_fn(self._app.library.model_get_cover_media, playlist)
-        if cover_media:
-            run_afn(self.show_cover_media, cover_media, reverse(playlist) + "/cover")
-
-        provider = self._app.library.get(self.playlist.source)
-        if isinstance(provider, SupportsPlaylistRemoveSong):
-            self.songs_table.remove_song_func = self.remove_song
-
-    async def _show_songs(self):
-        provider = self._app.library.get(self.playlist.source)
-        if isinstance(provider, SupportsPlaylistSongsReader):
-            reader = await run_fn(provider.playlist_create_songs_rd, self.playlist)
-        else:
-            await render_error_message(
-                self._app, t("provider-unsupported-fetch-playlist")
-            )
+            self.show_desc(self.model.description or t("description-empty"))
             return
-        self.show_songs(reader=reader, show_count=True)
+        try:
+            await self._show_items(self._app.library.get(self.model.source))
+        except (ResourceNotFound, RequestException) as exc:
+            if self.container.is_current(self):
+                self.show_desc(t("provider-network-error", errorMessage=str(exc)))
+
+    async def _show_items(self, provider):
+        raise NotImplementedError
+
+
+class ArtistRenderer(ModelRenderer):
+    def __init__(self, artist, tab_index):
+        super().__init__(artist, tab_index)
+        self.tabs.extend([(t("album"),), (t("track-contributed-albums"),)])
+
+    async def _show_items(self, provider):
+        if self.tab_index == 1:
+            if not isinstance(provider, SupportsArtistSongsReader):
+                self.show_desc(t("provider-unsupported-fetch-artist"))
+                return
+            reader = await run_fn(provider.artist_create_songs_rd, self.model)
+            if self.container.is_current(self):
+                self.show_songs(
+                    reader, show_count=True, columns_mode=ColumnsMode.artist
+                )
+            return
+
+        if self.tab_index == 2:
+            if not isinstance(provider, SupportsArtistAlbumsReader):
+                self.show_desc(t("provider-unsupported-fetch-artist-works"))
+                return
+            fetch = provider.artist_create_albums_rd
+        else:
+            if not isinstance(provider, SupportsArtistContributedAlbumsReader):
+                self.show_desc(t("provider-unsupported-fetch-artist-contributed-works"))
+                return
+            fetch = provider.artist_create_contributed_albums_rd
+        reader = await run_fn(fetch, self.model)
+        if self.container.is_current(self):
+            self.show_albums(reader)
+            self.toolbar.show()
+
+
+class AlbumRenderer(ModelRenderer):
+    async def render(self):
+        album = self.model
+        self.meta_widget.released_at = album.released
+        self.meta_widget.creator = album.artists_name
+        if album.song_count >= 0 or album.songs:
+            self.meta_widget.songs_count = (
+                album.song_count if album.song_count >= 0 else len(album.songs)
+            )
+        await super().render()
+
+    async def _show_items(self, provider):
+        album = self.model
+        if album.songs or album.song_count == 0:
+            reader = create_reader(album.songs)
+        elif isinstance(provider, SupportsAlbumSongsReader):
+            reader = await run_fn(provider.album_create_songs_rd, album)
+        else:
+            self.show_desc(t("provider-unsupported-fetch-album"))
+            return
+        if self.container.is_current(self):
+            self.show_songs(reader, show_count=True, columns_mode=ColumnsMode.album)
+
+
+class PlaylistRenderer(ModelRenderer):
+    async def render(self):
+        self.meta_widget.creator = self.model.creator_name
+        await super().render()
+
+    async def _show_items(self, provider):
+        if not isinstance(provider, SupportsPlaylistSongsReader):
+            self.show_desc(t("provider-unsupported-fetch-playlist"))
+            return
+        reader = await run_fn(provider.playlist_create_songs_rd, self.model)
+        if self.container.is_current(self):
+            self.show_songs(reader, show_count=True, columns_mode=ColumnsMode.playlist)
+            if isinstance(provider, SupportsPlaylistRemoveSong):
+                self.songs_table.remove_song_func = self.remove_song
 
     def remove_song(self, song):
         async def do():
-            provider = self._app.library.get(self.playlist.source)
-            if await run_fn(provider.playlist_remove_song, self.playlist, song) is True:
-                # Re-render songs table so that user can see that the song is removed.
-                run_afn(self._show_songs)
+            provider = self._app.library.get(self.model.source)
+            if await run_fn(provider.playlist_remove_song, self.model, song):
+                if self.container.is_current(self):
+                    await self._show_tab()
                 self._app.show_msg(t("track-playlist-remove-succ", songTitle=song))
             else:
                 self._app.show_msg(t("track-playlist-remove-fail", songTitle=song))

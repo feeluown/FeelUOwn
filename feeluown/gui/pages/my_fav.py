@@ -76,9 +76,10 @@ class MyFavRenderer(Renderer, TabBarRendererMixin):
                 reader = await run_fn(self._provider.current_user_fav_create_videos_rd)
             else:
                 media_type = "video"
+        if not self.container.is_current(self):
+            return
         if media_type:
-            await render_error_message(
-                self._app,
+            self.show_desc(
                 t(
                     "provider-missing-favorite",
                     providerName=self._provider.name,

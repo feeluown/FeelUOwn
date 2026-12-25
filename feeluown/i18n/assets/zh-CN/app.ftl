@@ -10,6 +10,7 @@ playlist = 播放列表
 recently-played = 最近播放
 unknown = 未知
 description = 简介
+description-empty = 暂无简介
 
 -error = 错误
 -info = 提示
@@ -354,27 +355,15 @@ album-filter-compilation-retrospective = 合辑/精选辑
 
 ## dateTime: [date, datetime]
 ## https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat
-meta-created-at =
-    🕛 创建于
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
-meta-updated-at =
-    🕛 更新于
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
-meta-released-at =
-    🕛 发布于
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
+meta-created-at = 创建于 { DATETIME($dateTime) }
+meta-updated-at = 更新于 { DATETIME($dateTime) }
+meta-released-at = 发布于 { DATETIME($dateTime) }
 
 ## songsCount: [int] number of songs, -1 for unknown
 meta-amount-songs = { $songsCount ->
     [-1] 未知
     [0] 无歌曲
-    *[other] <code style="font-size: medium">{ $songsCount }</code> 首歌曲
+    *[other] { $songsCount } 首歌曲
 }
 
 # feeluown.gui.widgets.volume_button
@@ -608,7 +597,8 @@ playlist-name = { -track-list }名
 # ----------------------------------------
 track-lyrics = 歌词
 track-start-play = 播放
-track-webpage-url-copy = 复制网页地址
+track-webpage-url-copy = 复制链接
+similar-tracks-empty = 暂无相似歌曲
 track-belongs-album = 所属{ -album }
 release-date = 发行日期
 track-genre = 曲风

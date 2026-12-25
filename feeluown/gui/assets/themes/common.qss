@@ -76,6 +76,26 @@ TextButton {
     border-radius: 6px;
 }
 
+TextButton[pageAction] {
+    height: 32px;
+    border-radius: 7px;
+    border: none;
+    padding: 0 11px;
+    font-size: 13px;
+    font-weight: 500;
+}
+TextButton[pageAction="primary"] {
+    background: palette(text);
+    color: palette(base);
+    padding: 0 16px;
+}
+TextButton[pageAction="primary"]:hover {
+    background: palette(window-text);
+}
+TextButton[pageAction]:focus {
+    border: 1px solid palette(highlight);
+}
+
 VideoPlayerCtlBar Button {
     padding: 0px;
 }
