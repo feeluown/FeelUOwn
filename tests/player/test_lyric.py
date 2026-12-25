@@ -1,7 +1,7 @@
 import asyncio
 import pytest
 
-from feeluown.player import LiveLyric, parse_lyric_text
+from feeluown.player import LiveLyric, Lyric, parse_lyric_text
 from feeluown.library import LyricModel
 
 
@@ -117,3 +117,40 @@ def test_parse_ill_formed_lyric():
 ''')
     assert result[50] == ' 作曲 : シャノン'
     assert result[100] == '僕らの最後は死別にしよう'
+
+
+def test_lyric_timestamps_and_first_line_at_zero():
+    parsed = Lyric.from_content("[00:00]One\n[00:01.25]Two")
+    assert list(zip(parsed.timestamps, parsed.lines)) == [(0, "One"), (1250, "Two")]
+    assert parsed.update_position(0) == ("One", True)
+    assert parsed.current_index == 0
+    assert parsed.update_position(0.2) == ("One", False)
+
+
+def test_seek_before_first_lyric():
+    parsed = Lyric.from_content("[00:05]One")
+    assert parsed.update_position(5) == ("One", True)
+    assert parsed.update_position(0) == ("", True)
+    assert parsed.current_index is None
+
+
+@pytest.mark.asyncio
+async def test_live_lyrics_ignore_late_results(app_mock, mocker):
+    live = LiveLyric(app_mock)
+    old = LyricModel(identifier=1, source="local", content="[00:00]Old")
+    new = LyricModel(identifier=2, source="local", content="[00:00]New")
+    live.set_lyric(old)
+    live.on_position_changed(0)
+    first, second = asyncio.Future(), asyncio.Future()
+    mocker.patch("feeluown.player.lyric.run_fn", side_effect=[first, second])
+    live.on_song_changed(object())
+    assert live.current_lyrics == (None, None)
+    assert not live.current_line.origin
+    first.set_result(old)
+    live.on_song_changed(object())
+    await asyncio.sleep(0)
+    assert live.current_lyrics == (None, None)
+    second.set_result(new)
+    await asyncio.sleep(0)
+    live.on_position_changed(0)
+    assert live.current_line.origin == "New"
