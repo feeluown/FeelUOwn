@@ -86,7 +86,6 @@ class Tray(QSystemTrayIcon):
 
     def initialize(self):
         self._set_icon()
-        self._status_action.setIcon(self.icon())
 
     def _on_shutdown(self, app):
         # Qt can still deliver Hide events after the menu actions are destroyed.
@@ -146,11 +145,13 @@ class Tray(QSystemTrayIcon):
             self._app.hide()
 
     def _set_icon(self):
-        # respect system icon
-        icon = QIcon.fromTheme(
-            "feeluown-tray", QIcon(self._app.theme_mgr.get_icon("tray"))
-        )
+        fallback = QIcon(self._app.theme_mgr.get_icon("tray"))
+        if IS_MACOS:
+            # Let macOS adapt the monochrome icon to the menu bar background.
+            fallback.setIsMask(True)
+        icon = QIcon.fromTheme("feeluown-tray", fallback)
         self.setIcon(icon)
+        self._status_action.setIcon(icon)
 
     def on_theme_changed(self, _):
         self._set_icon()

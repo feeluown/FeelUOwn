@@ -1,7 +1,9 @@
 import pytest
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QWidget
 
+from feeluown.cli.install import ICONS_DIR
 from feeluown.gui import tray as tray_module
 from feeluown.gui.components.desktop_radio import DesktopRadioCard
 from feeluown.i18n import t
@@ -39,6 +41,31 @@ def test_tray_opens_mini_player(app_mock, lyric_window, monkeypatch, is_macos):
     app_mock.setWindowState.assert_called_once_with(Qt.WindowState.WindowMaximized)
     assert app_mock.ui.nowplaying_overlay.open_compact.call_count == 2
     app_mock.hide.assert_not_called()
+
+
+@pytest.mark.parametrize("is_macos", [True, False])
+def test_tray_and_menu_icons_follow_theme(app_mock, lyric_window, monkeypatch, is_macos):
+    monkeypatch.setattr(tray_module, "IS_MACOS", is_macos)
+    app_mock.theme_mgr.theme_changed = Signal()
+    tray = tray_module.Tray(app_mock, parent=lyric_window)
+    status = tray.contextMenu().actions()[0]
+    # Exercise the bundled icons even when a system icon theme is installed.
+    monkeypatch.setattr(QIcon, "fromTheme", lambda name, fallback: fallback)
+
+    app_mock.theme_mgr.get_icon.return_value = str(ICONS_DIR / "tray-light.png")
+    tray.initialize()
+    light = tray.icon()
+    assert not light.isNull()
+    assert light.isMask() == is_macos
+    assert status.icon().cacheKey() == light.cacheKey()
+
+    app_mock.theme_mgr.get_icon.return_value = str(ICONS_DIR / "tray-dark.png")
+    app_mock.theme_mgr.theme_changed.emit("dark")
+    dark = tray.icon()
+    assert not dark.isNull()
+    assert dark.isMask() == is_macos
+    assert dark.pixmap(24).toImage() != light.pixmap(24).toImage()
+    assert status.icon().cacheKey() == dark.cacheKey()
 
 
 def test_tray_toggles_desktop_lyrics(app_mock, lyric_window, monkeypatch):
