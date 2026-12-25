@@ -20,6 +20,7 @@ from feeluown.gui.widgets.img_card_list import (
 )
 from feeluown.gui.widgets.song_minicard_list import SongMiniCardListModel
 from feeluown.gui.widgets.selfpaint_btn import PlayPauseButton
+from feeluown.gui.widgets.festival import FestivalGreeting
 from feeluown.gui.helpers import BgTransparentMixin
 from feeluown.gui.components.recommendation_panel import Panel, RecPlaylistsPanel
 from feeluown.gui.components.recommendation_panel import create_song_list_view
@@ -55,6 +56,8 @@ class SongsBasePanel(Panel, Generic[P]):
 
         self.play_all_btn = PlayPauseButton(length=22, padding=6)
         self.play_all_btn.setCheckable(False)
+        self.play_all_btn.festival_role = "play"
+        app.ui.festival.changed.connect(self.play_all_btn.update)
         self.play_all_btn.setToolTip(t("play-all-button"))
         self.play_all_btn.setAccessibleName(self.play_all_btn.toolTip())
         self._h_layout.insertWidget(1, self.play_all_btn)
@@ -165,6 +168,7 @@ class View(QWidget, BgTransparentMixin):
             renders.append(card.render())
 
         settings = self._app.config.NEW_HOMEPAGE_SETTINGS
+        first_panel = True
         for content in settings.get("contents", []):
             name = content["name"]
             if name == "RecListDailySongs":
@@ -178,6 +182,12 @@ class View(QWidget, BgTransparentMixin):
             else:
                 continue
             if panel is not None:
+                if first_panel:
+                    first_panel = False
+                    greeting = FestivalGreeting()
+                    panel.header_extra.addWidget(greeting)
+                    self._app.ui.festival.changed.connect(greeting.refresh)
+                    greeting.refresh()
                 self._layout.addWidget(panel)
                 renders.append(panel.render())
         await gather(*renders)

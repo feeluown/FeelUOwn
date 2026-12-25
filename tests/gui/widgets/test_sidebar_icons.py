@@ -1,4 +1,3 @@
-from datetime import date
 from types import SimpleNamespace
 
 import pytest
@@ -7,21 +6,18 @@ from PyQt6.QtGui import QColor, QImage, QPainter, QPalette
 from PyQt6.QtWidgets import QStyle, QStyleOptionViewItem
 
 from feeluown.collection import CollectionType
+from feeluown.gui import festival
 from feeluown.gui.components.collections import CollectionListModel
 from feeluown.gui.widgets.playlists import PlaylistsModel, PlaylistsView
 from feeluown.gui.widgets.sidebar_icons import (
     COLLECTION_ICON_PIXELS,
     SIDEBAR_ROW_HEIGHT,
     collection_pixel_colors,
-    is_new_years_day,
 )
 from feeluown.gui.widgets.textlist import TextlistDelegate
 
 
-def test_collection_colors_are_festive_only_on_new_years_day(qapp):
-    assert is_new_years_day(date(2027, 1, 1))
-    assert not is_new_years_day(date(2026, 12, 31))
-    assert not is_new_years_day(date(2027, 1, 2))
+def test_collection_colors_follow_festive_mode(qapp):
     palette = QPalette()
     for text in (QColor("black"), QColor("white"), QColor("midnightblue")):
         palette.setColor(QPalette.ColorRole.Text, text)
@@ -47,7 +43,9 @@ def test_collection_icons_follow_type_and_identifier(qapp):
 
 
 @pytest.mark.parametrize("dark", (True, False))
-def test_sidebar_delegate_draws_selection_and_icon(qapp, dark):
+@pytest.mark.parametrize("day", (None, festival.CHRISTMAS, festival.NEW_YEAR))
+def test_sidebar_delegate_draws_selection_and_icon(qapp, dark, monkeypatch, day):
+    monkeypatch.setattr(festival, "current", day)
     model = CollectionListModel(None)
     model.add(SimpleNamespace(type=CollectionType.sys_library, name="Library"))
     img = QImage(180, SIDEBAR_ROW_HEIGHT, QImage.Format.Format_ARGB32)

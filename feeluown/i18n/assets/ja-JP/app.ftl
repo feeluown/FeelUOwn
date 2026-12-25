@@ -296,7 +296,6 @@ search-box-tooltip =
     >>> プレフィックスで Python コードを実行
     “==> 失恋ソング | あいみょん” で直接 { -track } を再生
     # プレフィックスで表をフィルタリング
-    > プレフィックスで fuo コマンド実行（未実装、PR歓迎）
 search-box-ai-chat-hint = “=== 雨の日に聴きたい曲” で AI と対話
 search-box-ai-chat-unavailable = AI チャット機能は利用できません
 search-box-play-track = 再生を試みます：{ $song }
@@ -639,6 +638,10 @@ fold-collapse = 収縮
 fold-tooltip = { fold-expand }/{ fold-collapse }
 
 recommended-playlist = おすすめプレイリスト
+festival-auto = 祝日に季節の飾りを自動で表示
+festival-christmas = メリークリスマス
+festival-new-year = { $year } 年、あけましておめでとうございます
+festival-midnight = この曲の { $time } に、{ $year } 年が始まりました。
 recommended-daily-playlist = 今日のおすすめ
 recommended-feelin-lucky = おまかせ再生
 recommended-videos = ビデオを見る

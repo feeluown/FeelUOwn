@@ -5,7 +5,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QPen
 
 from feeluown.gui.helpers import painter_save
-from feeluown.gui.new_year import is_new_years_day
+from feeluown.gui import festival
 from feeluown.gui.widgets.selfpaint_btn import SelfPaintAbstractIconTextButton
 
 SIDEBAR_ITEM_LEFT_PADDING = 12
@@ -162,9 +162,12 @@ class SidebarNavButton(SelfPaintAbstractIconTextButton):
         )
 
     def draw_icon(self, painter):
+        color = self.palette().text().color()
+        if self._icon_kind == "home" and festival.current:
+            color = festival.color("accent", self.palette())
         draw_sidebar_icon(
             painter, self._icon_kind, SIDEBAR_ICON_CENTER_X, self.height() / 2,
-            17, self.palette().text().color(),
+            17, color,
         )
 
     def draw_text(self, painter):
@@ -190,6 +193,9 @@ def draw_sidebar_icon(painter, kind, cx, cy, size, color):
             path.moveTo(2, 11)
             path.lineTo(12, 2)
             path.lineTo(22, 11)
+            if festival.current:
+                painter.fillPath(path, color)
+                painter.fillRect(QRectF(10, 14, 4, 7), QColor("#ffbd51"))
             path.moveTo(4.5, 9.5)
             path.lineTo(4.5, 21)
             path.lineTo(19.5, 21)
@@ -239,7 +245,7 @@ def collection_pixel_colors(
     """Return pixel-cell color map for a collection icon."""
     if name not in COLLECTION_ICON_PIXELS:
         raise ValueError(f"Unsupported collection icon: {name}")
-    is_festive = is_new_years_day() if festive is None else festive
+    is_festive = festival.current is not None if festive is None else festive
     if not is_festive:
         # Use the theme's text color at three intensities for pixel shading.
         colors = {}
@@ -249,10 +255,12 @@ def collection_pixel_colors(
             colors[key] = color
         return colors
 
+    if festival.current == festival.CHRISTMAS:
+        name = {"library": "ambient", "party": "library"}.get(name, name)
     hex_values = _COLLECTION_FESTIVE_PALETTES[name]
     colors = {key: QColor("#" + code) for key, code in zip("xXd", hex_values)}
     if palette.text().color().lightness() <= 128:
-        colors = {key: color.darker(132) for key, color in colors.items()}
+        colors = {key: color.darker(155) for key, color in colors.items()}
     return colors
 
 

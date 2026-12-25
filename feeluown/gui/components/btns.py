@@ -258,8 +258,8 @@ class MediaButtonsV2(QWidget):
             self.on_video_format_changed, aioqueue=True
         )
 
-    def setup_sunrise(self):
-        """Group the main bar's transport buttons for the New Year's Day effect."""
+    def setup_festival_colors(self):
+        """Group the main bar's transport buttons for festive hover colors."""
         group = QWidget(self)
         group.setAttribute(Qt.WidgetAttribute.WA_Hover)
         group.setFixedHeight(self.pp_btn.height())
@@ -272,7 +272,7 @@ class MediaButtonsV2(QWidget):
             (self.next_btn, "next"),
         ):
             self._layout.removeWidget(button)
-            button.sunrise_role = role
+            button.festival_role = role
             layout.addWidget(button)
         self._layout.insertWidget(0, group)
         self._transport_layout = layout

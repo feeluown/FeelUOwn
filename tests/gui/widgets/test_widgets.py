@@ -1,6 +1,6 @@
 import time
 from PyQt6.QtCore import QPoint, Qt
-from PyQt6.QtGui import QColor, QImage, QPalette
+from PyQt6.QtGui import QColor, QImage, QPainter, QPalette
 
 from feeluown.utils.reader import create_reader
 from feeluown.library.models import CommentModel, BriefUserModel, BriefCommentModel
@@ -27,6 +27,37 @@ def test_corner_grip_resizes_without_moving_the_window(qtbot):
     qtbot.mouseRelease(grip, Qt.MouseButton.LeftButton, pos=end)
     assert window.pos() == origin
     assert (window.width(), window.height()) == (270, 220)
+
+
+def test_magicbox_prompt_follows_the_prefix(app_mock, qtbot):
+    box = MagicBox(app_mock)
+    qtbot.addWidget(box)
+
+    def prompt():
+        image = QImage(34, box.height(), QImage.Format.Format_ARGB32_Premultiplied)
+        image.fill(Qt.GlobalColor.transparent)
+        with QPainter(image) as painter:
+            box._draw_prompt(painter)
+        return image
+
+    search = prompt()
+    box.setText("a > b")
+    assert prompt() == search
+    box.clear()
+    qtbot.keyClicks(box, ">")
+    command = prompt()
+    assert command != search
+    qtbot.keyClicks(box, ">>")
+    python = prompt()
+    assert python != search and python != command
+    qtbot.keyClick(box, Qt.Key.Key_Backspace)
+    assert prompt() == command
+    box.setText("> snow")
+    assert prompt() == command
+    box.setText(">>> 1 + 1")
+    assert prompt() == python
+    box.clear()
+    assert prompt() == search
 
 
 def test_magicbox_prompt_keeps_filter_and_search_text_separate(app_mock, qtbot):
