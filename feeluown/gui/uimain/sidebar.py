@@ -2,6 +2,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QSize, Qt
+from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import (
     QFrame,
     QLabel,
@@ -137,6 +138,16 @@ class _LeftPanel(QFrame):
             )
         else:
             self.home_btn.clicked.connect(self.show_library)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        palette = self.palette()
+        # Separate the sidebar from the page only when the theme gives both
+        # surfaces the same background, as in macOS light mode.
+        if palette.window() == palette.base():
+            with QPainter(self) as painter:
+                painter.setOpacity(0.05)
+                painter.fillRect(event.rect(), palette.windowText())
 
     def sync_active_page(self, page: str):
         page = page.partition("?")[0]

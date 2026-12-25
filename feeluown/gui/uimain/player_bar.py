@@ -7,10 +7,7 @@ from PyQt6.QtWidgets import (
     QFrame, QHBoxLayout, QVBoxLayout, QSizePolicy,
 )
 from feeluown.gui.widgets.cover_label import CoverLabelV2, cover_accent
-from feeluown.gui.widgets.sidebar_icons import (
-    draw_collection_pixel_icon,
-    is_dark_palette,
-)
+from feeluown.gui.widgets.sidebar_icons import draw_collection_pixel_icon
 
 from feeluown.utils.aio import run_afn
 from feeluown.gui.widgets.volume_button import VolumeButton
@@ -53,7 +50,7 @@ class ClickableCover(ClickableMixin, CoverLabelV2):
         with QPainter(self) as painter:
             draw_collection_pixel_icon(
                 painter, "vinyl", self.width() / 2, self.height() / 2,
-                size=24, dark=is_dark_palette(self.palette()), festive=False,
+                size=24, palette=self.palette(), festive=False,
             )
 
 

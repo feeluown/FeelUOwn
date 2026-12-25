@@ -4,10 +4,6 @@ QWidget {
     /* border: 1px solid red; */
 }
 
-LeftPanel QLabel, LeftPanel TriagleButton, LeftPanel PlusButton {
-    color: #888;
-}
-
 LeftPanel QLabel {
     padding-top: 3px;
     padding-bottom: 3px;
@@ -99,11 +95,11 @@ TextButton:checked {
     color: #d75a4a;
 }
 
-LeftPanel ListViewContainer TextButton, ClickableHeader TextButton {
+ClickableHeader TextButton {
     border: none;
     color: #888;
 }
-LeftPanel ListViewContainer TextButton:hover, ClickableHeader TextButton:hover {
+ClickableHeader TextButton:hover {
     color: palette(text);
     border: none;
 }

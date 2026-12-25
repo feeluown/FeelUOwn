@@ -18,15 +18,18 @@ from feeluown.gui.widgets.sidebar_icons import (
 from feeluown.gui.widgets.textlist import TextlistDelegate
 
 
-def test_collection_colors_are_festive_only_on_new_years_day():
+def test_collection_colors_are_festive_only_on_new_years_day(qapp):
     assert is_new_years_day(date(2027, 1, 1))
     assert not is_new_years_day(date(2026, 12, 31))
     assert not is_new_years_day(date(2027, 1, 2))
-    for name in COLLECTION_ICON_PIXELS:
-        for dark in (False, True):
-            gray = collection_pixel_colors(name, dark=dark, festive=False)
-            festive = collection_pixel_colors(name, dark=dark, festive=True)
-            assert all(c.saturation() == 0 for c in gray.values())
+    palette = QPalette()
+    for text in (QColor("black"), QColor("white"), QColor("midnightblue")):
+        palette.setColor(QPalette.ColorRole.Text, text)
+        for name in COLLECTION_ICON_PIXELS:
+            shades = collection_pixel_colors(name, palette=palette, festive=False)
+            festive = collection_pixel_colors(name, palette=palette, festive=True)
+            assert all(c.name() == text.name() for c in shades.values())
+            assert 0 < shades["d"].alpha() < shades["x"].alpha() < shades["X"].alpha()
             assert any(c.saturation() > 0 for c in festive.values())
 
 

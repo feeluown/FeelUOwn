@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QPalette
 from PyQt6.QtWidgets import (
     QFrame,
     QLabel,
@@ -56,6 +57,8 @@ class ListViewContainer(QFrame):
 
     def setup_ui(self):
         self._label.setFixedHeight(26)
+        self._label.setForegroundRole(QPalette.ColorRole.PlaceholderText)
+        self.create_btn.setForegroundRole(QPalette.ColorRole.PlaceholderText)
 
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 12, 0, 0)

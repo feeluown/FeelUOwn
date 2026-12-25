@@ -105,28 +105,11 @@ _COLLECTION_FESTIVE_PALETTES: dict[str, tuple[str, str, str]] = {
     "ambient": ("83d3ba", "e1f5c4", "48928a"),
 }
 
-_COLLECTION_GRAY_DARK: tuple[str, str, str] = ("c4c4c4", "e2e2e2", "898989")
-_COLLECTION_GRAY_LIGHT: tuple[str, str, str] = ("626262", "414141", "888888")
-
-
-def is_dark_palette(palette: QPalette) -> bool:
-    # A transparent sidebar viewport can report a black Window in either theme.
-    return palette.text().color().lightness() > 128
-
 
 def is_new_years_day(today: Optional[date] = None) -> bool:
     """Return True only on January 1st for the festive collection icon easter egg."""
     current = date.today() if today is None else today
     return current.month == 1 and current.day == 1
-
-
-def sidebar_text_color(palette, active=False):
-    color = palette.text().color()
-    if palette.currentColorGroup() == QPalette.ColorGroup.Disabled:
-        color.setAlpha(95)
-    else:
-        color.setAlpha(245 if active else 220)
-    return color
 
 
 def paint_sidebar_item_bg(painter, rect, palette, *, active=False, hovered=False):
@@ -136,13 +119,11 @@ def paint_sidebar_item_bg(painter, rect, palette, *, active=False, hovered=False
     with painter_save(painter):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
-        color = palette.text().color()
-        color.setAlpha(22 if active else 12)
-        painter.setBrush(color)
+        painter.setBrush(palette.text())
+        painter.setOpacity(0.1 if active else 0.05)
         painter.drawRoundedRect(rect, SIDEBAR_PILL_RADIUS, SIDEBAR_PILL_RADIUS)
         if active:
-            color.setAlpha(215)
-            painter.setBrush(color)
+            painter.setOpacity(1)
             bar = QRectF(rect.left() + 0.5, rect.center().y() - 8, 2.5, 16)
             painter.drawRoundedRect(bar, 1.25, 1.25)
 
@@ -155,7 +136,7 @@ def draw_sidebar_text(painter, rect, text, palette, *, active=False, has_icon=Tr
             font = painter.font()
             font.setWeight(QFont.Weight.DemiBold)
             painter.setFont(font)
-        painter.setPen(sidebar_text_color(palette, active))
+        painter.setPen(palette.text().color())
         elided = painter.fontMetrics().elidedText(
             text, Qt.TextElideMode.ElideRight, int(area.width())
         )
@@ -189,7 +170,7 @@ class SidebarNavButton(SelfPaintAbstractIconTextButton):
     def draw_icon(self, painter):
         draw_sidebar_icon(
             painter, self._icon_kind, SIDEBAR_ICON_CENTER_X, self.height() / 2,
-            17, sidebar_text_color(self.palette(), self._active),
+            17, self.palette().text().color(),
         )
 
     def draw_text(self, painter):
@@ -258,19 +239,25 @@ def draw_sidebar_icon(painter, kind, cx, cy, size, color):
 def collection_pixel_colors(
     name: str,
     *,
-    dark: bool = True,
+    palette: QPalette,
     festive: Optional[bool] = None,
 ) -> dict[str, QColor]:
     """Return pixel-cell color map for a collection icon."""
     if name not in COLLECTION_ICON_PIXELS:
         raise ValueError(f"Unsupported collection icon: {name}")
     is_festive = is_new_years_day() if festive is None else festive
-    if is_festive:
-        hex_values = _COLLECTION_FESTIVE_PALETTES[name]
-    else:
-        hex_values = _COLLECTION_GRAY_DARK if dark else _COLLECTION_GRAY_LIGHT
+    if not is_festive:
+        # Use the theme's text color at three intensities for pixel shading.
+        colors = {}
+        for key, opacity in zip("xXd", (0.75, 0.9, 0.55)):
+            color = palette.text().color()
+            color.setAlphaF(color.alphaF() * opacity)
+            colors[key] = color
+        return colors
+
+    hex_values = _COLLECTION_FESTIVE_PALETTES[name]
     colors = {key: QColor("#" + code) for key, code in zip("xXd", hex_values)}
-    if is_festive and not dark:
+    if palette.text().color().lightness() <= 128:
         colors = {key: color.darker(132) for key, color in colors.items()}
     return colors
 
@@ -282,11 +269,11 @@ def draw_collection_pixel_icon(
     cy: float,
     size: float = 18.0,
     *,
-    dark: bool = True,
+    palette: QPalette,
     festive: Optional[bool] = None,
 ) -> None:
     """Draw a 12x12 pixel collection mark centered at (cx, cy)."""
-    colors = collection_pixel_colors(name, dark=dark, festive=festive)
+    colors = collection_pixel_colors(name, palette=palette, festive=festive)
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
     step = size / 12.0

@@ -2,7 +2,7 @@ from types import SimpleNamespace
 
 import pytest
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QImage, QPainter
+from PyQt6.QtGui import QColor, QImage, QPainter, QPalette
 
 from feeluown.collection import CollectionType
 from feeluown.gui.uimain.sidebar import LeftPanel
@@ -20,6 +20,24 @@ def sidebar(qtbot, app_mock):
     panel = LeftPanel(app_mock)
     qtbot.addWidget(panel)
     return panel
+
+
+def test_sidebar_only_tints_matching_window_and_page_backgrounds(sidebar):
+    sidebar.show()
+    panel = sidebar.p
+    palette = panel.palette()
+    palette.setColor(QPalette.ColorRole.Base, QColor("white"))
+    palette.setColor(QPalette.ColorRole.WindowText, QColor("navy"))
+
+    def background(window):
+        palette.setColor(QPalette.ColorRole.Window, window)
+        panel.setPalette(palette)
+        return panel.grab().toImage().pixelColor(3, 3)
+
+    tinted = background(QColor("white"))
+    assert tinted.red() < tinted.blue()
+    assert background(QColor("linen")) == QColor("linen")
+    assert background(QColor("white")) == tinted
 
 
 def test_sidebar_syncs_selection_on_navigation(sidebar):

@@ -20,9 +20,7 @@ from feeluown.gui.widgets.sidebar_icons import (
     draw_collection_pixel_icon,
     draw_sidebar_icon,
     draw_sidebar_text,
-    is_dark_palette,
     paint_sidebar_item_bg,
-    sidebar_text_color,
 )
 
 
@@ -104,14 +102,10 @@ class TextlistDelegate(QStyledItemDelegate):
         if icon:
             cx, cy = rect.left() + SIDEBAR_ICON_CENTER_X, rect.center().y()
             if icon in COLLECTION_ICON_PIXELS:
-                draw_collection_pixel_icon(
-                    painter, icon, cx, cy, dark=is_dark_palette(palette)
-                )
+                draw_collection_pixel_icon(painter, icon, cx, cy, palette=palette)
             else:
-                color = sidebar_text_color(palette, active)
-                if not active:
-                    color.setAlpha(155)
-                draw_sidebar_icon(painter, icon, cx, cy, 16, color)
+                brush = palette.text() if active else palette.placeholderText()
+                draw_sidebar_icon(painter, icon, cx, cy, 16, brush.color())
         draw_sidebar_text(
             painter, rect, index.data(), palette, active=active, has_icon=bool(icon)
         )
