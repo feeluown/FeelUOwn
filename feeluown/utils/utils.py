@@ -142,6 +142,11 @@ class DedupList(list):
         raise TypeError("invalid concat")
 
     def __setitem__(self, key, value):
+        if isinstance(key, int):
+            if key < 0:
+                key += len(self)
+            if key < 0 or key >= len(self):
+                raise IndexError("list assignment index out of range")
         if value in self._map:
             raise ValueError("item already exists in DedupList")
         self._map.pop(self[key])
@@ -162,6 +167,11 @@ class DedupList(list):
         return result
 
     def swap(self, idx_1, idx_2):
+        length = len(self)
+        if idx_1 < 0:
+            idx_1 += length
+        if idx_2 < 0:
+            idx_2 += length
         item_1 = self[idx_1]
         item_2 = self[idx_2]
         self._map[item_1] = idx_2
@@ -180,7 +190,9 @@ class DedupList(list):
 
     def extend(self, iterable):
         length = len(self)
-        append_list = list(filterfalse(self._map.__contains__, iterable))  # dedup
+        append_list = list(
+            self.dic().fromkeys(filterfalse(self._map.__contains__, iterable))
+        )
         self._map.update(zip(append_list, range(length, length + len(append_list))))
         super().extend(append_list)
 
