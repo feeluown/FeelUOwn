@@ -1,4 +1,3 @@
-from datetime import date
 from math import cos, pi, sin
 from typing import Optional
 
@@ -6,6 +5,7 @@ from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPalette, QPen
 
 from feeluown.gui.helpers import painter_save
+from feeluown.gui.new_year import is_new_years_day
 from feeluown.gui.widgets.selfpaint_btn import SelfPaintAbstractIconTextButton
 
 SIDEBAR_ITEM_LEFT_PADDING = 12
@@ -104,12 +104,6 @@ _COLLECTION_FESTIVE_PALETTES: dict[str, tuple[str, str, str]] = {
     "party": ("b79bf9", "f1ceff", "8661bd"),
     "ambient": ("83d3ba", "e1f5c4", "48928a"),
 }
-
-
-def is_new_years_day(today: Optional[date] = None) -> bool:
-    """Return True only on January 1st for the festive collection icon easter egg."""
-    current = date.today() if today is None else today
-    return current.month == 1 and current.day == 1
 
 
 def paint_sidebar_item_bg(painter, rect, palette, *, active=False, hovered=False):

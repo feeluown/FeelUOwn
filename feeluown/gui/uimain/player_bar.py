@@ -46,11 +46,15 @@ class ClickableCover(ClickableMixin, CoverLabelV2):
         if self.drawer.get_img() is not None:
             super().paintEvent(event)
             return
-        # Keep the empty player neutral, including while a cover is loading.
+        # A missing cover during a track change is not an empty player.
+        idle = (
+            self._app.playlist.current_song is None
+            and self._app.player.current_media is None
+        )
         with QPainter(self) as painter:
             draw_collection_pixel_icon(
                 painter, "vinyl", self.width() / 2, self.height() / 2,
-                size=24, palette=self.palette(), festive=False,
+                size=24, palette=self.palette(), festive=None if idle else False,
             )
 
 
@@ -70,6 +74,7 @@ class PlayerControlPanel(QFrame):
         self.media_btns = MediaButtonsV2(
             app=self._app, spacing=8, button_width=_button_width, parent=self
         )
+        self.media_btns.setup_sunrise()
         self.previous_btn = self.media_btns.previous_btn
         self.pp_btn = self.media_btns.pp_btn
         self.next_btn = self.media_btns.next_btn

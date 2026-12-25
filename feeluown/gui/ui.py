@@ -1,6 +1,7 @@
 import logging
 from PyQt6.QtWidgets import QSizePolicy, QSplitter, QVBoxLayout
 
+from feeluown.gui import new_year
 from feeluown.gui.components.desktop_radio import DesktopRadioCard
 from feeluown.gui.widgets.separator import Separator
 from feeluown.gui.widgets.settings import SettingsDialog
@@ -66,6 +67,8 @@ class Ui:
         self.toolbar.settings_btn.clicked.connect(self._open_settings_dialog)
 
         self._setup_ui()
+        self._new_year_timer = new_year.NewYearTimer(app)
+        self._new_year_timer.changed.connect(self._refresh_new_year_icons)
 
     def _setup_ui(self):
         self._app.setSizePolicy(
@@ -100,6 +103,18 @@ class Ui:
     def create_settings_dialog(self):
         dialog = SettingsDialog(self._app, self._app)
         return dialog
+
+    def preview_new_year(self, enabled: bool | None = None):
+        """Force the festive or ordinary icons, or resume following the local date."""
+        new_year.preview = enabled
+        self._new_year_timer.sync()
+
+    def _refresh_new_year_icons(self):
+        viewport = self.left_panel.collections_view.viewport()
+        assert viewport is not None
+        viewport.update()
+        self.player_bar.media_btns.update()
+        self.player_bar.cover_label.update()
 
     def _open_settings_dialog(self):
         dialog = self.create_settings_dialog()

@@ -257,6 +257,24 @@ class MediaButtonsV2(QWidget):
             self.on_video_format_changed, aioqueue=True
         )
 
+    def setup_sunrise(self):
+        """Group the main bar's transport buttons for the New Year's Day effect."""
+        group = QWidget(self)
+        group.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        group.setFixedHeight(self.pp_btn.height())
+        layout = QHBoxLayout(group)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(self._layout.spacing())
+        for button, role in (
+            (self.previous_btn, "previous"),
+            (self.pp_btn, "play"),
+            (self.next_btn, "next"),
+        ):
+            self._layout.removeWidget(button)
+            button.sunrise_role = role
+            layout.addWidget(button)
+        self._layout.insertWidget(0, group)
+
     def _on_player_state_changed(self, state):
         self.pp_btn.setChecked(state == State.playing)
 
