@@ -322,7 +322,6 @@ search-box-tooltip =
         Input >>> prefix to execute Python code
         Input "==> Playing Without Regret | Faye Wong" to play a { -track } directly
         Input # prefix to filter table content
-        Type "> snow" or "> fireworks" for an animation. Press Enter again to replay.
 search-box-ai-chat-hint = Type "=== What should I listen to on a rainy day?" to chat with AI
 search-box-ai-chat-unavailable = AI chat is unavailable
 search-box-play-track = Try to play: { $song }

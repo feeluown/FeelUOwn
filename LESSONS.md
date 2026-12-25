@@ -55,6 +55,9 @@ Qt 重新应用样式表时可能重置控件字体。如果只在 `resizeEvent`
 - 2026-12-25，[PR #1093](https://github.com/feeluown/FeelUOwn/pull/1093)
   的元旦播放键悬停底色使用 12% 透明度。测试改用 `Format_RGBA64_Premultiplied`
   后，可以直接核对底色与图标的 RGB 值。
+- 2026-12-25，[PR #1098](https://github.com/feeluown/FeelUOwn/pull/1098) 的 MagicBox 测试
+  在输入框显示前调用 `grab()`，首次返回 RGB32 图像，之后返回带透明度的预乘图像。
+  比较图标时，单独将图标画到格式固定、初始透明的 `QImage` 上，避免把背景变化当成图标变化。
 
 **验证界面能否自动刷新时，先观察绘制事件，再截图。**
 `QWidget.grab()` 本身会触发绘制，可能掩盖控件没有主动刷新的问题。

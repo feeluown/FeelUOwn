@@ -295,7 +295,6 @@ search-box-tooltip =
     输入 >>> 前缀之后，可以执行 Python 代码
     输入 “==> 执迷不悔 | 王菲”，可以直接播放{ -track }
     输入 # 前缀之后，可以过滤表格内容
-    输入 “> snow” 看飘雪，输入 “> fireworks” 放烟花，再按回车可重播
 search-box-ai-chat-hint = 输入 “=== 下雨天听点啥？”，可以和 AI 互动
 search-box-ai-chat-unavailable = AI 聊天功能不可用
 search-box-play-track = 尝试播放：{ $song }

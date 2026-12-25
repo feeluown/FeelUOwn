@@ -156,6 +156,7 @@ def test_magicbox_replays_without_changing_the_day(qtbot, app_mock):
     window = QWidget()
     qtbot.addWidget(window)
     box = MagicBox(app_mock, window)
+    assert "> snow" not in box.toolTip() and "> fireworks" not in box.toolTip()
     animation = Celebration(window)
     origin = window.rect().center()
     box.celebration_requested.connect(lambda day: animation.start(day, origin))

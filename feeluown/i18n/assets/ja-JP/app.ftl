@@ -295,7 +295,6 @@ search-box-tooltip =
     >>> プレフィックスで Python コードを実行
     “==> 失恋ソング | あいみょん” で直接 { -track } を再生
     # プレフィックスで表をフィルタリング
-    「> snow」で雪、「> fireworks」で花火を表示。再度 Enter でリプレイ
 search-box-ai-chat-hint = “=== 雨の日に聴きたい曲” で AI と対話
 search-box-ai-chat-unavailable = AI チャット機能は利用できません
 search-box-play-track = 再生を試みます：{ $song }
