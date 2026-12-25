@@ -742,6 +742,7 @@ tray-toggle-playpause = { $action ->
 tray-skip-track-next = 次の曲
 tray-skip-track-prev = 前の曲
 
+tray-show-mini = ミニプレーヤーを表示
 tray-desktop-lyrics = デスクトップ歌詞
 tray-quit-application = 終了
 

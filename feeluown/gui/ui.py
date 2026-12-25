@@ -65,6 +65,7 @@ class Ui:
         self.back_btn = self.bottom_panel.back_btn
         self.forward_btn = self.bottom_panel.forward_btn
 
+        self.toolbar.mini_btn.clicked.connect(self.nowplaying_overlay.open_compact)
         self.toolbar.settings_btn.clicked.connect(self._open_settings_dialog)
 
         self._setup_ui()

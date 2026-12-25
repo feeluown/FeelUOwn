@@ -41,6 +41,8 @@ class Tray(QSystemTrayIcon):
         self._prev_action = QAction(
             QIcon.fromTheme("media-skip-backward"), t("tray-skip-track-prev")
         )
+        self._show_mini_action = QAction(t("tray-show-mini"))
+        self._show_mini_action.triggered.connect(self._show_mini_player)
         self._toggle_lyric_action = QAction(t("tray-desktop-lyrics"))
         self._toggle_lyric_action.setCheckable(True)
         self._toggle_lyric_action.setChecked(self._lyric_window.isVisible())
@@ -100,6 +102,7 @@ class Tray(QSystemTrayIcon):
         self._menu.addSeparator()
         if self._toggle_app_action is not None:
             self._menu.addAction(self._toggle_app_action)
+        self._menu.addAction(self._show_mini_action)
         self._menu.addAction(self._toggle_lyric_action)
         self._menu.addAction(self._toggle_radio_action)
         self._update_radio_action()
@@ -122,6 +125,15 @@ class Tray(QSystemTrayIcon):
         if reason not in (QSystemTrayIcon.ActivationReason.Context,):
             self._toggle_app_state()
         logger.info(f"tray icon activated, reason:{reason}")
+
+    def _show_mini_player(self):
+        # Restore the window before Now Playing saves the library geometry.
+        if self._app.isMinimized():
+            self._app.setWindowState(self._app_old_state)
+        self._app.show()
+        self._app.ui.nowplaying_overlay.open_compact()
+        self._app.raise_()
+        self._app.activateWindow()
 
     def _toggle_app_state(self):
         """activate/deactivate app"""

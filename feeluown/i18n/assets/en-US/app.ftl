@@ -752,6 +752,7 @@ tray-toggle-playpause = { $action ->
 tray-skip-track-next = Next
 tray-skip-track-prev = Previous
 
+tray-show-mini = Show mini player
 tray-desktop-lyrics = Desktop lyrics
 tray-quit-application = Quit
 

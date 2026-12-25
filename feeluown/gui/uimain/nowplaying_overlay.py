@@ -11,6 +11,7 @@ from feeluown.gui.components.nowplaying import (
     NowplayingSimilarSongsView,
 )
 from feeluown.gui.components.nowplaying_lyrics import NowplayingLyricView
+from feeluown.gui.components.overlay import AppOverlayContainer
 from feeluown.gui.helpers import set_default_font_families
 from feeluown.gui.widgets.compact_window import CompactWindowFrame
 from feeluown.gui.widgets.labels import ElidedLineLabel
@@ -127,6 +128,19 @@ class NowplayingOverlay(QWidget):
         self._on_lyrics(*self._app.live_lyric.current_lyrics)
         self._on_mv(self._app.playlist.current_song, self._app.playlist.current_song_mv)
         self.setFocus()
+
+    def open_compact(self):
+        """Enter the mini player even when the library is still open."""
+        # The tray can open the player over a video or search results.
+        self._app.watch_mgr.unkeep_and_exit_fullwindow_mode()
+        for overlay in self._app.findChildren(
+            AppOverlayContainer, options=Qt.FindChildOption.FindDirectChildrenOnly
+        ):
+            overlay.hide()
+        self.open()
+        if not self._compact:
+            self._app.ui.playlist_overlay.hide()
+            self.toggle_size()
 
     def dismiss(self):
         if self.isHidden():
