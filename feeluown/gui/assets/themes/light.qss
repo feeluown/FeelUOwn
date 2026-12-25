@@ -18,10 +18,3 @@ TextButton {
 TextButton:pressed, ToolbarButton:pressed {
     background-color: #DDD;
 }
-
-#download_btn {
-    border-image: url(icons:download.png);
-}
-#download_btn:checked {
-    border-image: url(icons:already_download.png);
-}
