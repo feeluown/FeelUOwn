@@ -37,6 +37,17 @@ def test_no_lyrics_centers_art_but_keeps_other_tabs_available():
     assert comments.cover.right() < comments.panel.left()
 
 
+@pytest.mark.parametrize("width, height", [(640, 140), (960, 536), (1280, 720)])
+def test_queue_replaces_the_whole_right_column(width, height):
+    for lyrics in (False, True):
+        view = NowPlayingLayout(
+            width, height, has_lyrics=lyrics, reading=False, lyrics_tab=True, queue=True
+        )
+        assert not view.show_panel
+        for item in (view.cover, view.title, view.actions):
+            assert item.right() < width // 2
+
+
 def test_compact_reading_keeps_room_for_navigation():
     cover = layout(400, 420)
     reading = layout(400, 420, reading=True)

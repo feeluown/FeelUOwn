@@ -194,6 +194,10 @@ track-radio-mode-remove-latest = FM 模式下，如果当前{ -track }是最后�
 
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
+playlist-queue = 队列
+playlist-recent = 最近播放
+playlist-empty = 队列为空
+playlist-recent-empty = 暂无播放记录
 playlist-show = 显示当前{ playlist }
 playlist-hide = 收起播放列表
 

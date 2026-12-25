@@ -194,6 +194,10 @@ track-radio-mode-remove-latest = FM モードでは、現在の { -track } が�
 
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
+playlist-queue = キュー
+playlist-recent = 最近再生
+playlist-empty = キューは空です
+playlist-recent-empty = 再生履歴はありません
 playlist-show = 現在の { playlist } を表示
 playlist-hide = 再生リストを閉じる
 

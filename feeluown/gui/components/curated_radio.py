@@ -49,28 +49,33 @@ class CuratedRadioView(QWidget):
 
     def setup_ui(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(10, 4, 10, 10)
+        layout.setContentsMargins(16, 4, 16, 8)
         layout.setSpacing(4)
+        header = QHBoxLayout()
+        header.addWidget(self._title, 1)
+        header.addWidget(self._desktop)
+        header.addWidget(self._stop)
+        layout.addLayout(header)
         for label in (self._title, self._remaining, self._next, self._reason):
             label.setTextFormat(Qt.TextFormat.PlainText)
             label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        for label in (self._remaining, self._next, self._reason):
             layout.addWidget(label)
         font = self._title.font()
         font.setBold(True)
         self._title.setFont(font)
-        actions = QHBoxLayout()
-        actions.addWidget(self._desktop)
-        actions.addWidget(self._stop)
-        actions.addStretch()
-        layout.addLayout(actions)
 
-    def refresh(self, on_queue_tab):
+    def refresh(self, on_queue_tab, *, compact=False):
         radio = self._fm.curated_radio
         if not on_queue_tab or radio is None:
             self.hide()
             return
         upcoming = self._fm.candidates.list_candidates()
-        self._title.set_src_text(radio.title or t("radio-program-title"))
+        title = radio.title or t("radio-program-title")
+        if compact and not radio.active:
+            title = t("radio-program-ended")
+        self._title.set_src_text(title)
+        self._remaining.setVisible(not compact)
         self._remaining.set_src_text(
             _remaining(upcoming) if radio.active else t("radio-program-ended")
         )
@@ -81,9 +86,9 @@ class CuratedRadioView(QWidget):
                 t("radio-program-next", title=song.title, artist=song.artists_name)
             )
             reason = radio.reason_for(song) or reason
-        self._next.setVisible(bool(upcoming))
+        self._next.setVisible(not compact and bool(upcoming))
         self._reason.set_src_text(reason)
-        self._reason.setVisible(bool(reason))
+        self._reason.setVisible(not compact and bool(reason))
         self._desktop.setVisible(radio.active)
         self._stop.setVisible(radio.active)
         self.show()

@@ -195,6 +195,10 @@ track-provider-blacklist-add-fail = Failed to add to blacklist
 track-radio-mode-remove-latest = In FM mode, if the current { -track } is the last one, it cannot be removed. Please try again later.
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
+playlist-queue = Queue
+playlist-recent = Recent
+playlist-empty = The queue is empty
+playlist-recent-empty = No recently played songs
 playlist-show = Show current { playlist }
 playlist-hide = Hide playlist
 

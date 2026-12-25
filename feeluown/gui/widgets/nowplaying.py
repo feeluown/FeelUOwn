@@ -20,10 +20,11 @@ class NowPlayingLayout:
     min_width = 320
     min_height = 140
 
-    def __init__(self, width, height, *, has_lyrics, reading, lyrics_tab):
+    def __init__(self, width, height, *, has_lyrics, reading, lyrics_tab, queue=False):
+        self.queue = queue
         self.compact = width < self.compact_width
         self.short = height < self.short_height
-        self.show_panel = (has_lyrics or not lyrics_tab) and (
+        self.show_panel = not queue and (has_lyrics or not lyrics_tab) and (
             not self.compact or (reading and not self.short)
         )
         self.cover = QRect()
@@ -37,13 +38,14 @@ class NowPlayingLayout:
     def _wide(self, w, h):
         self.split = round(w * 0.515)
         self.panel = QRect(self.split - 40, 60, w - self.split + 18, h - 74)
-        center = round(w * 0.243) if self.show_panel else w // 2
+        two_columns = self.show_panel or self.queue
+        center = round(w * 0.243) if two_columns else w // 2
         if self.short:
             side = min(136, h - 80, self.split - 205)
             x = max(22, center - (side + 190) // 2)
             self.cover = QRect(x, (h - side) // 2 + 18, side, side)
             start = x + side + 16
-            end = self.split - 46 if self.show_panel else min(w - 20, start + 188)
+            end = self.split - 46 if two_columns else min(w - 20, start + 188)
             self.title = QRect(start, h // 2 - 20, end - start, 28)
             self.subtitle = self.title.translated(0, 28)
             self.actions = self.title.translated(0, 55)
@@ -149,7 +151,9 @@ class NowPlayingButton(QAbstractButton):
                 )
 
         painter.translate(self.width() / 2, middle)
+        self._draw_symbol(painter, ink)
 
+    def _draw_symbol(self, painter, ink):
         def stroke(*points):
             painter.drawPolyline(QPolygonF([QPointF(x, y) for x, y in points]))
 
@@ -195,6 +199,35 @@ class NowPlayingButton(QAbstractButton):
                 )
             )
             stroke((0, 2), (0, 8))
+        else:
+            self._draw_queue_symbol(painter, ink, stroke)
+
+    def _draw_queue_symbol(self, painter, ink, stroke):
+        if self.symbol == "locate":
+            painter.drawEllipse(QPointF(), 6, 6)
+            painter.setBrush(ink)
+            painter.drawEllipse(QPointF(), 1.5, 1.5)
+            for _ in range(4):
+                painter.drawLine(6, 0, 9, 0)
+                painter.rotate(90)
+        elif self.symbol in ("loop", "one_loop"):
+            for _ in range(2):
+                stroke((-8, -1), (-8, -3), (-6, -5), (6, -5))
+                stroke((4, -8), (7, -5), (4, -2))
+                painter.rotate(180)
+            if self.symbol == "one_loop":
+                stroke((-1.5, -1), (0, -2), (0, 2))
+        elif self.symbol == "sequential":
+            stroke((-8, -5), (4, -5))
+            stroke((-8, 0), (0, 0))
+            stroke((-8, 5), (8, 5))
+            stroke((5, 2), (8, 5), (5, 8))
+        elif self.symbol == "random":
+            stroke((-8, -5), (-5, -5), (4, 5), (8, 5))
+            stroke((-8, 5), (-5, 5), (-3, 3))
+            stroke((2, -3), (4, -5), (8, -5))
+            for y in (-5, 5):
+                stroke((5, y - 2.5), (8, y), (5, y + 2.5))
 
     def _draw_lyric(self, painter):
         font = self.font()

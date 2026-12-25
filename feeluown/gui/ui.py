@@ -41,7 +41,6 @@ class Ui:
         self.lyric_window = LyricWindow(self._app)
         self.lyric_window.hide()
         self.radio_card = DesktopRadioCard(app)
-        self.playlist_overlay = PlaylistOverlay(app, parent=app)
 
         # NOTE: Components named by position should only be used
         # to organize the UI layout, o not add any functional methods to them.
@@ -56,6 +55,8 @@ class Ui:
         # alias
         self.magicbox = self.bottom_panel.magicbox
         self.player_bar = self.pc_panel = self.top_panel.pc_panel
+        self.playlist_overlay = PlaylistOverlay(app, parent=app)
+        self.playlist_overlay.hide()
         self.nowplaying_overlay = NowplayingOverlay(app, parent=app)
         self.table_container = self.right_panel.table_container
         # backward compatible, old name is songs_table_container
@@ -79,7 +80,6 @@ class Ui:
         self._splitter.addWidget(self._left_panel_con)
         self._splitter.addWidget(self.right_panel)
         self._message_line.hide()
-        self.playlist_overlay.hide()
         self.nowplaying_overlay.hide()
 
         self.right_panel.setSizePolicy(
@@ -125,6 +125,7 @@ class Ui:
         # An overlay alone would leave the browser's minimum width in effect.
         # Keep its widgets (including their scroll positions) out of the layout
         # while the same main window is being used as a small player.
+        self.playlist_overlay.hide()
         self._splitter.setVisible(not enabled)
         self._top_separator.setVisible(not enabled)
         self.top_panel.set_listening(enabled)

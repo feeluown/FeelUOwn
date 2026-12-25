@@ -1,8 +1,8 @@
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import Qt, QModelIndex, QItemSelectionModel, QRectF
-from PyQt6.QtGui import QPainter, QPalette
-from PyQt6.QtWidgets import QMenu, QAbstractItemView
+from PyQt6.QtGui import QColor, QPainter
+from PyQt6.QtWidgets import QMenu, QAbstractItemView, QStyle
 
 from feeluown.utils.aio import run_fn, run_afn
 from feeluown.library import (
@@ -12,7 +12,8 @@ from feeluown.library import (
 )
 from feeluown.player import PlaylistMode
 from feeluown.gui.components import SongMenuInitializer
-from feeluown.gui.helpers import fetch_cover_wrapper
+from feeluown.gui.helpers import fetch_cover_wrapper, painter_save, resize_font
+from feeluown.gui.widgets.sidebar_icons import draw_collection_pixel_icon
 from feeluown.gui.widgets.song_minicard_list import (
     SongMiniCardListView,
     SongMiniCardListModel,
@@ -106,16 +107,106 @@ class PlayerPlaylistModel(SongMiniCardListModel):
         self.endResetModel()
 
 
-class FMCandidatePlaylistDelegate(SongMiniCardListDelegate):
+class PlaylistDelegate(SongMiniCardListDelegate):
+    """A single column of songs, shared by the queue and listening history."""
+
     def __init__(self, app: "GuiApp", view, *args, **kwargs):
         super().__init__(view, *args, **kwargs)
         self._app = app
 
-    def paint(self, painter, option, index):
-        super().paint(painter, option, index)
-        if self.is_fm_candidate(index):
-            self._paint_candidate_badge(painter, option)
+    def item_sizehint(self):
+        viewport = self.view.viewport()
+        assert viewport is not None
+        # Two rows fit above the controls even at the minimum window height.
+        return viewport.width(), 47 if viewport.height() < 180 else 54
 
+    def is_fm_candidate(self, index) -> bool:
+        return False
+
+    def paint(self, painter, option, index):
+        data = index.data(Qt.ItemDataRole.UserRole)
+        if data is None:
+            return
+        song, cover = data
+        playing = song == self.view.playing_song
+        ink = option.palette.text().color()
+        secondary = QColor(ink)
+        secondary.setAlphaF(0.60)
+        with painter_save(painter):
+            painter.translate(option.rect.topLeft())
+            self._paint_background(painter, option, playing)
+            left = self._paint_cover(painter, option, cover)
+            with painter_save(painter):
+                painter.setPen(secondary)
+                right = self._paint_duration(painter, option, index, song.duration_ms)
+
+            provider = self._app.library.get(song.source)
+            source = provider.name if provider else song.source
+            subtitle = " · ".join(filter(None, (song.artists_name_display, source)))
+            painter.translate(left, (option.rect.height() - 38) // 2)
+            self.paint_text(
+                painter,
+                option.state & QStyle.StateFlag.State_Enabled,
+                song.title_display,
+                subtitle,
+                ink,
+                secondary,
+                max(0, right - left),
+                38,
+                playing,
+            )
+
+    def _paint_background(self, painter, option, playing):
+        selected = option.state & QStyle.StateFlag.State_Selected
+        hovered = option.state & QStyle.StateFlag.State_MouseOver
+        if playing or selected or hovered:
+            shade = self.view.playing_color if playing else option.palette.text().color()
+            shade = QColor(shade)
+            shade.setAlphaF(0.15 if selected else 0.09 if playing else 0.05)
+            rect = option.rect
+            with painter_save(painter):
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(shade)
+                painter.drawRoundedRect(
+                    QRectF(8, 1, rect.width() - 16, rect.height() - 2), 6, 6
+                )
+
+    def _paint_cover(self, painter, option, cover):
+        side = min(38, option.rect.height() - 8)
+        with painter_save(painter):
+            painter.translate(16, (option.rect.height() - side) // 2)
+            border = option.palette.text().color()
+            border.setAlphaF(0.12)
+            if isinstance(cover, QColor) or cover is None:
+                self.paint_pixmap(painter, border, border, side, side, 4)
+                draw_collection_pixel_icon(
+                    painter, "vinyl", side / 2, side / 2,
+                    palette=option.palette, festive=False,
+                )
+            else:
+                self.paint_pixmap(painter, border, cover, side, side, 4)
+        return 16 + side + 10
+
+    def _paint_duration(self, painter, option, index, duration):
+        font = painter.font()
+        resize_font(font, -1)
+        painter.setFont(font)
+        candidate = t("fm-candidate-badge") if self.is_fm_candidate(index) else ""
+        metrics = painter.fontMetrics()
+        reserved = max(metrics.horizontalAdvance(s) for s in (duration, candidate))
+        left = option.rect.width() - 18 - reserved
+        box = QRectF(left, 0, reserved, option.rect.height())
+        align = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+        if candidate:
+            box.setHeight(option.rect.height() / 2)
+            painter.drawText(box, align, candidate)
+            box.translate(0, box.height())
+        painter.drawText(box, align, duration)
+        return left - 12
+
+
+class FMCandidatePlaylistDelegate(PlaylistDelegate):
     def is_fm_candidate(self, index) -> bool:
         if not index.isValid():
             return False
@@ -128,38 +219,6 @@ class FMCandidatePlaylistDelegate(SongMiniCardListDelegate):
             return False
         current_row = playlist.current_song_index()
         return current_row is None or row > current_row
-
-    def _paint_candidate_badge(self, painter, option):
-        text = t("fm-candidate-badge")
-        painter.save()
-        font = painter.font()
-        pixel_size = font.pixelSize()
-        if pixel_size > 0:
-            font.setPixelSize(max(9, pixel_size - 2))
-        painter.setFont(font)
-        text_width = painter.fontMetrics().horizontalAdvance(text)
-        rect = option.rect
-        item_width, _ = self.item_sizehint()
-        bg_width = min(
-            rect.width() - self.card_left_padding - self.card_right_spacing,
-            item_width,
-        )
-        badge_width = max(22, text_width + 12)
-        badge_rect = QRectF(
-            rect.x() + self.card_left_padding + bg_width - badge_width - 6,
-            rect.y() + self.card_top_padding + 5,
-            badge_width,
-            14,
-        )
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        color = option.palette.color(QPalette.ColorRole.Highlight)
-        color.setAlpha(90)
-        painter.setBrush(color)
-        painter.drawRoundedRect(badge_rect, 7, 7)
-        painter.setPen(option.palette.color(QPalette.ColorRole.HighlightedText))
-        painter.drawText(badge_rect, Qt.AlignmentFlag.AlignCenter, text)
-        painter.restore()
 
 
 class PlayerPlaylistView(SongMiniCardListView):
@@ -176,6 +235,41 @@ class PlayerPlaylistView(SongMiniCardListView):
                 fetch_cover_wrapper(self._app),
             )
         self.setModel(PlayerPlaylistView._model)
+
+    def _playing_row_visible(self, height):
+        song = self.playing_song
+        songs = self._app.playlist.list()
+        if song is None or song not in songs:
+            return False
+        model = self.model()
+        assert model is not None
+        rect = self.visualRect(model.index(songs.index(song), 0))
+        return 0 <= rect.center().y() < height
+
+    def set_playing_song(self, song, color):
+        follow = song != self.playing_song and self._playing_row_visible(self.height())
+        super().set_playing_song(song, color)
+        if follow:
+            self.locate_current_song()
+
+    def resizeEvent(self, event):
+        # Recenter on resize only if the user hasn't scrolled away.
+        previous = event.oldSize().height()
+        follow = (
+            previous > 0 and event.size().height() != previous
+            and self._playing_row_visible(previous)
+        )
+        super().resizeEvent(event)
+        if follow:
+            self.locate_current_song()
+
+    def locate_current_song(self):
+        hint = (
+            QAbstractItemView.ScrollHint.PositionAtTop
+            if self.height() < 150
+            else QAbstractItemView.ScrollHint.PositionAtCenter
+        )
+        self.scroll_to_current_song(hint, select=False)
 
     def contextMenuEvent(self, e):
         indexes = self.selectedIndexes()
@@ -215,18 +309,20 @@ class PlayerPlaylistView(SongMiniCardListView):
     def scroll_to_current_song(
         self,
         hint=QAbstractItemView.ScrollHint.PositionAtCenter,
+        *,
+        select=True,
     ):
-        """Scroll to the current song, and select it to highlight it."""
+        """Views with a playback indicator can leave the user selection intact."""
         current_song = self._app.playlist.current_song
         songs = self._app.playlist.list()
         if current_song is not None and current_song in songs:
             model = self.model()
             row = songs.index(current_song)
             index = model.index(row, 0)
-            # In order to highlight the current song.
-            self.selectionModel().select(
-                index, QItemSelectionModel.SelectionFlag.SelectCurrent
-            )
+            if select:
+                self.selectionModel().select(
+                    index, QItemSelectionModel.SelectionFlag.SelectCurrent
+                )
             self.scrollTo(index, hint)
 
     async def _dislike_and_remove_songs(self, songs):

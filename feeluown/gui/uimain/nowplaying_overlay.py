@@ -12,6 +12,7 @@ from feeluown.gui.components.nowplaying import (
 )
 from feeluown.gui.components.nowplaying_lyrics import NowplayingLyricView
 from feeluown.gui.helpers import set_default_font_families
+from feeluown.gui.widgets.compact_window import CompactWindowFrame
 from feeluown.gui.widgets.labels import ElidedLineLabel
 from feeluown.gui.widgets.nowplaying import NowPlayingButton, NowPlayingLayout
 from feeluown.i18n import t
@@ -30,6 +31,7 @@ class NowplayingOverlay(QWidget):
         super().__init__(parent)
         self._app = app
         self._bar = app.ui.player_bar
+        self._frame = CompactWindowFrame(app)
         self._compact = False
         self._reading = False
         self._short_height = 0
@@ -44,6 +46,7 @@ class NowplayingOverlay(QWidget):
         app.playlist.song_mv_changed.connect(self._on_mv, aioqueue=True)
         # Reapplying the application stylesheet also resets label fonts.
         app.theme_mgr.theme_changed.connect(self._reflow)
+        app.ui.playlist_overlay.visibility_changed.connect(self._reflow)
         self._bar.accent_changed.connect(self._update_accent)
         self._update_accent()
 
@@ -136,7 +139,8 @@ class NowplayingOverlay(QWidget):
         # Restore before exposing the browser so its hidden page never reflows
         # at the small player's width (or loses its scroll position).
         self.hide()
-        self._set_compact(False)
+        if self._compact:
+            self._set_compact(False)
         self._app.restoreGeometry(self._browser_geometry)
         self._app.ui.set_listening(False)
 
@@ -303,6 +307,7 @@ class NowplayingOverlay(QWidget):
 
     def _set_compact(self, compact):
         self._compact = compact
+        self._frame.set_compact(compact)
         self.lyric_view.set_compact(compact)
         self.size_btn.symbol = "expand" if compact else "compact"
         hint = t("nowplaying-expand" if compact else "nowplaying-mini")
@@ -318,6 +323,7 @@ class NowplayingOverlay(QWidget):
             w,
             self.height(),
             has_lyrics=self._has_lyrics,
+            queue=self._app.ui.playlist_overlay.isVisible(),
             reading=self._reading,
             lyrics_tab=self.stacked_widget.currentWidget() is self.lyric_view,
         )
@@ -365,9 +371,9 @@ class NowplayingOverlay(QWidget):
         self.back_btn.setVisible(not self._compact)
         self.pin_btn.setVisible(self._compact)
         self.collapse.setVisible(self._compact and layout.show_panel)
-        self.lyric_options.setVisible(not self._compact)
+        self.lyric_options.setVisible(not self._compact and not layout.queue)
         for tab in self.tabs:
-            tab.setVisible(not self._compact)
+            tab.setVisible(not self._compact and not layout.queue)
         if self._compact:
             self.mv_btn.hide()
             self.size_btn.setGeometry(10, 7, 34, 34)
