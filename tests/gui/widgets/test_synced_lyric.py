@@ -194,7 +194,8 @@ def test_five_accent_bars_and_live_theme_switch(qtbot):
         assert img_dark.pixelColor(bx, cy) == dark_accent
 
 
-def test_hover_tooltip_and_timestamp_space_check(qtbot):
+@pytest.mark.parametrize("zoom_steps", [0, 2])
+def test_hover_tooltip_and_timestamp_space_check(qtbot, zoom_steps):
     lyric = Lyric.from_content(WRAPPED_LRC)
     lyric.update_position(5)
     view = SyncedLyricView()
@@ -203,23 +204,25 @@ def test_hover_tooltip_and_timestamp_space_check(qtbot):
     view.set_lyric(lyric)
     view.show()
 
-    # Hover short line (index 0): tooltip set and space permits timestamp.
-    pt_short = _row_point(view, 0, x_offset=80)
-    qtbot.mouseMove(view, pt_short)
+    for _ in range(zoom_steps):
+        view.zoom_in()
+
+    # Center each target. With different font metrics the long second line
+    # can push the blank third line completely outside the viewport.
+    center_y = view.height() // 2
+    qtbot.mouseMove(view, QPoint(80, center_y))
     assert view._hover_index == 0
     assert view.toolTip() == t("nowplaying-seek")
 
-    # Hover blank line (index 2): ignored.
-    pt_blank = _row_point(view, 2, x_offset=80)
-    qtbot.mouseMove(view, pt_blank)
+    view.set_current_index(2, animated=False)
+    qtbot.mouseMove(view, QPoint(100, center_y))
     assert view._hover_index == -1
     assert view.toolTip() == ""
 
     # Narrow widget: timestamp should not collide with wrapped long line (index 1).
     view.resize(260, 360)
     view.set_current_index(1, animated=False)
-    pt_long = _row_point(view, 1, x_offset=80)
-    qtbot.mouseMove(view, pt_long)
+    qtbot.mouseMove(view, QPoint(120, center_y))
     assert view._hover_index == 1
     row = view._rows[1]
     assert len(row.segments) > 1
