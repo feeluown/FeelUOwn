@@ -101,8 +101,9 @@ MPV_AUDIO_DEVICE            ``str``    ``auto``       MPV 播放设备
 用外部助手控制播放和编排电台
 ------------------------------------
 
-安装 FeelUOwn 的 ``mcpserver`` 可选依赖，并在 ``~/.fuorc`` 中开启服务。
-这条路径无需配置内置 AI 助手。保留默认的本机监听设置即可::
+从 5.2 起，macOS 和 Windows 官方桌面包已包含 MCP 服务。通过 pip 安装的用户可用
+``feeluown[mcpserver]`` 补装依赖。服务默认关闭，无需配置内置 AI 助手。
+在 ``~/.fuorc`` 中开启服务，保留默认的本机监听设置::
 
     config.ENABLE_MCP_SERVER = True
     config.ALLOW_LAN_CONNECT = False
@@ -148,16 +149,18 @@ MPV_AUDIO_DEVICE            ``str``    ``auto``       MPV 播放设备
 内置 AI 助手和 AI 电台默认关闭。即使已配置 API Key，FeelUOwn 也会跳过内置客户端的
 初始化，隐藏侧栏、首页、播放队列和设置中的相关入口。通过 MCP 使用外部助手不受影响。
 
-如果之前已经配置好内置助手，在 ``~/.fuorc`` 中添加以下配置并重启 FeelUOwn 即可恢复::
-
-    config.ENABLE_INTERNAL_AI_CLIENT = True
-
-首次使用时，请安装 FeelUOwn 的 ``ai`` 可选依赖，并准备好兼容 OpenAI 接口的 API Key。
+从 5.2 起，macOS 和 Windows 官方桌面包不再包含内置 AI 客户端所需的依赖。
+如需使用内置助手，请通过 Python 安装 FeelUOwn 并选用 ``ai`` 可选依赖。
 如果是通过 pipx 安装的 FeelUOwn，可以这样补装依赖::
 
     pipx inject feeluown 'langchain[openai]>=1.0'
 
-以 DeepSeek 为例，启用开关后，还需在 ``~/.fuorc`` 中配置以下三项。
+安装依赖后，在 ``~/.fuorc`` 中添加以下配置并重启 FeelUOwn::
+
+    config.ENABLE_INTERNAL_AI_CLIENT = True
+
+首次使用时，还需配置兼容 OpenAI 接口的服务地址、API Key 和模型。以 DeepSeek 为例，
+在 ``~/.fuorc`` 中添加以下三项。
 
 .. code:: python
 

@@ -5,8 +5,9 @@
 """"""""""""""""""""""
 - 升级提示
 
-  - 内置 AI 助手和 AI 电台默认关闭。此前已配置的用户在 ``~/.fuorc`` 中添加
-    ``config.ENABLE_INTERNAL_AI_CLIENT = True`` 并重启 FeelUOwn 即可恢复。通过 MCP 使用外部助手不受影响 #1092
+  - macOS 和 Windows 官方桌面包不再包含内置 AI 助手和 AI 电台所需的依赖。通过 MCP 使用外部助手不受影响。
+    如需继续使用内置功能，请改用带 ``ai`` 可选依赖的 Python 安装方式，并在 ``~/.fuorc`` 中设置
+    ``config.ENABLE_INTERNAL_AI_CLIENT = True`` 后重启 #1092
   - 插件和脚本中监听 ``playlist.play_model_handling`` 的回调现在需要接收一个参数，即本次请求播放的模型 #1092
 
 - 新特性

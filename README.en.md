@@ -19,7 +19,7 @@ FeelUOwn is a stable, user-friendly, and highly customizable music player.
   - Plugins for various media resource platforms, making full and reasonable use of free resources across the web (e.g., YouTube Music, etc.)
   - Comprehensive basic features, such as desktop lyrics, intelligent resource replacement, multiple quality selection, NowPlaying protocol, etc.
   - Core modules have good test coverage, and core interfaces maintain good backward compatibility
-  - Opt in to the built-in AI assistant with `ENABLE_INTERNAL_AI_CLIENT` for AI radio and playlists from natural language
+  - For AI radio and playlists from natural language, install FeelUOwn via Python with the `ai` extra and [configure the built-in assistant](docs/source/fuorc.rst#内置-ai-助手配置)
 - High Playability:
   - Provides an interactive control protocol based on TCP
   - Use the experimental MCP server to search, play, pause and skip songs from a connected assistant
