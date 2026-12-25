@@ -196,6 +196,7 @@ track-radio-mode-remove-latest = In FM mode, if the current { -track } is the la
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
 playlist-show = Show current { playlist }
+playlist-hide = Hide playlist
 
 # feeluown.gui.components.search
 # ----------------------------------------
@@ -526,7 +527,21 @@ lyric-window-auto-resize = Auto resize
 
 # feeluown.gui.uimain.nowplaying_overlay
 # ----------------------------------------
-similar-tracks = Similar{ -track }
+nowplaying-title = Now Playing
+nowplaying-back = Back to library
+nowplaying-mini = Switch to small window
+nowplaying-expand = Restore full window
+nowplaying-pin = Keep on top
+nowplaying-more = More actions
+nowplaying-cover = Cover
+nowplaying-idle = Nothing playing
+nowplaying-larger = Larger lyrics
+nowplaying-smaller = Smaller lyrics
+nowplaying-reset = Reset text size
+nowplaying-watch = Watch mode
+nowplaying-follow = Follow lyrics
+nowplaying-seek = Double-click to play from here
+similar-tracks = Similar { -track }s
 track-hot-comments = Hot comments
 movie-mode-exit = Exit movie mode
 
