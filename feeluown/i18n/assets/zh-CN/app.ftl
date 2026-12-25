@@ -527,7 +527,6 @@ lyric-window-auto-resize = 大小自动
 nowplaying-title = 正在播放
 nowplaying-back = 返回音乐库
 nowplaying-mini = 切换到小窗
-nowplaying-expand = 恢复大窗口
 nowplaying-pin = 窗口置顶
 nowplaying-more = 更多操作
 nowplaying-cover = 封面

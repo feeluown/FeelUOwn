@@ -38,7 +38,6 @@ class NowplayingOverlay(QWidget):
         self._short_height = 0
         self._browser_geometry = QByteArray()
         self._small_geometry = QByteArray()
-        self._large_geometry = QByteArray()
         self._has_lyrics = False
         self._setup_ui()
         app.player.metadata_changed.connect(self._on_metadata, aioqueue=True)
@@ -118,7 +117,6 @@ class NowplayingOverlay(QWidget):
         if not self.isHidden():
             return
         self._browser_geometry = self._app.saveGeometry()
-        self._large_geometry = self._browser_geometry
         self._app.ui.set_listening(True)
         # Keep the original like and source controls, including their signal
         # connections and the source switcher's context menu.
@@ -145,11 +143,10 @@ class NowplayingOverlay(QWidget):
     def dismiss(self):
         if self.isHidden():
             return
+        self._leave_reading_mode()
         if self._compact:
             self._small_geometry = self._app.saveGeometry()
         self.pin_btn.setChecked(False)
-        self._reading = False
-        self._short_height = 0
         # Restore before exposing the browser so its hidden page never reflows
         # at the small player's width (or loses its scroll position).
         self.hide()
@@ -160,29 +157,33 @@ class NowplayingOverlay(QWidget):
 
     def back(self):
         if self._compact and self.stacked_widget.isVisible():
-            self._reading = False
-            if (
-                self._short_height
-                and self._app.height() == self.default_small_size.height()
-            ):
-                self._app.resize(self._app.width(), self._short_height)
-            self._short_height = 0
+            self._leave_reading_mode()
             self._reflow()
         else:
             self.dismiss()
 
+    def _leave_reading_mode(self):
+        self._reading = False
+        # Undo the temporary height added by _select before saving the mini player.
+        if (
+            self._compact
+            and self._short_height
+            and self._app.height() == self.default_small_size.height()
+        ):
+            self._app.resize(self._app.width(), self._short_height)
+        self._short_height = 0
+
     def toggle_size(self):
         if self._compact:
-            self._small_geometry = self._app.saveGeometry()
-            self._app.restoreGeometry(self._large_geometry)
+            # Expanding explicitly returns to the library. Dragging the edge
+            # still lets the user resize Now Playing into its wide layout.
+            self.dismiss()
+        elif not self._small_geometry.isEmpty():
+            self._app.restoreGeometry(self._small_geometry)
         else:
-            self._large_geometry = self._app.saveGeometry()
-            if not self._small_geometry.isEmpty():
-                self._app.restoreGeometry(self._small_geometry)
-            else:
-                if self._app.isMaximized() or self._app.isFullScreen():
-                    self._app.showNormal()
-                self._app.resize(self.default_small_size)
+            if self._app.isMaximized() or self._app.isFullScreen():
+                self._app.showNormal()
+            self._app.resize(self.default_small_size)
 
     def _set_pinned(self, enabled):
         # Changing QWidget flags would hide and recreate the main window.
@@ -324,7 +325,7 @@ class NowplayingOverlay(QWidget):
         self._frame.set_compact(compact)
         self.lyric_view.set_compact(compact)
         self.size_btn.symbol = "expand" if compact else "compact"
-        hint = t("nowplaying-expand" if compact else "nowplaying-mini")
+        hint = t("nowplaying-back" if compact else "nowplaying-mini")
         self.size_btn.setToolTip(hint)
         self.size_btn.setAccessibleName(hint)
         self.size_btn.update()

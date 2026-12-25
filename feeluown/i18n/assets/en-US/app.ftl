@@ -534,7 +534,6 @@ lyric-window-auto-resize = Auto resize
 nowplaying-title = Now Playing
 nowplaying-back = Back to library
 nowplaying-mini = Switch to small window
-nowplaying-expand = Restore full window
 nowplaying-pin = Keep on top
 nowplaying-more = More actions
 nowplaying-cover = Cover

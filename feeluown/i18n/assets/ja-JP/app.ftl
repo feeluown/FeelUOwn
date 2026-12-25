@@ -527,7 +527,6 @@ lyric-window-auto-resize = 自動リサイズ
 nowplaying-title = 再生中
 nowplaying-back = ライブラリに戻る
 nowplaying-mini = ミニ表示に切り替え
-nowplaying-expand = 元のサイズに戻す
 nowplaying-pin = 常に手前に表示
 nowplaying-more = その他の操作
 nowplaying-cover = ジャケット
