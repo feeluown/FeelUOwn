@@ -31,11 +31,19 @@ def test_meta_recovers_full_title_and_clears_cover(qtbot, app_mock):
     widget.set_cover_image(QImage(16, 16, QImage.Format.Format_RGB32))
     widget.resize(310, 180)
     widget.show()
+    title_width = widget.title_label.fontMetrics().horizontalAdvance(title)
+    assert widget.title_label.width() < title_width
     assert widget.title_label.text() != title
     assert widget.title_label.toolTip() == title
     assert "<code" not in widget.meta_label.text()
     assert widget.cover_label.isVisible()
-    widget.resize(1000, 180)
-    qtbot.waitUntil(lambda: widget.title_label.text() == title)
+    # Allow for the platform font and the cover growing with the window.
+    widget.resize(widget.sizeHint().width() * 2, 180)
+
+    def check_full_title():
+        assert widget.title_label.width() >= title_width
+        assert widget.title_label.text() == title
+
+    qtbot.waitUntil(check_full_title)
     widget.set_cover_image(None)
     assert widget.cover_label.isHidden()
