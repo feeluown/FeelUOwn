@@ -4,10 +4,6 @@ QWidget {
     /* border: 1px solid red; */
 }
 
-LeftPanel QLabel, LeftPanel TriagleButton, LeftPanel PlusButton {
-    color: #888;
-}
-
 LeftPanel QLabel {
     padding-top: 3px;
     padding-bottom: 3px;
@@ -21,10 +17,12 @@ LeftPanel QListView, QSplitter::handle {
     background-color: transparent;
 }
 
+#panel_source {
+    font-size: 12px;
+}
 MagicBox {
-    background: transparent;
-    border: 1px solid grey;
-    border-radius: 2px;
+    border: 1px solid transparent;
+    border-radius: 5px;
 }
 MagicBox:focus {
     border: 1px solid palette(text);
@@ -47,11 +45,23 @@ PlayerControlPanel IconButton:hover, VolumeButton:hover{
 #volume_btn:checked {
     border-width: 3px;
 }
-SongSourceTag {
-    outline: none;
-    border-radius: 2px;
-    color: #888;
-    border: 1px solid #999;
+PlayerControlPanel SongSourceTag {
+    border: none;
+    border-left: 1px solid palette(mid);
+    padding-left: 10px;
+}
+PlayerControlPanel ProgressSlider::groove:horizontal {
+    background-color: rgba(128, 128, 128, 100);
+    height: 3px;
+    border-radius: 1px;
+}
+PlayerControlPanel ProgressSlider::sub-page:horizontal {
+    border-radius: 1px;
+}
+PlayerControlPanel ProgressSlider::handle:horizontal {
+    width: 8px;
+    margin: -3px 0;
+    border-radius: 4px;
 }
 PlayerControlPanel QPushButton:hover,
 PlayerControlPanel QPushButton:focus
@@ -85,11 +95,11 @@ TextButton:checked {
     color: #d75a4a;
 }
 
-LeftPanel ListViewContainer TextButton, ClickableHeader TextButton {
+ClickableHeader TextButton {
     border: none;
     color: #888;
 }
-LeftPanel ListViewContainer TextButton:hover, ClickableHeader TextButton:hover {
+ClickableHeader TextButton:hover {
     color: palette(text);
     border: none;
 }
@@ -98,14 +108,14 @@ ClickableHeader TextButton:checked {
     border: none;
 }
 
-#mv_btn, #toggle_lyric_btn {
-    font-size: 9px;
+PlayerControlPanel TextButton {
+    border: none;
+    padding: 0px 4px;
+    font-size: 11px;
+    font-weight: 600;
 }
-#mv_btn {
-    padding: 0px 3px;
-}
-#toggle_lyric_btn {
-    padding: 0px 5px;
+PlayerControlPanel TextButton:hover {
+    background-color: rgba(128, 128, 128, 45);
 }
 
 VideoCtlToolbar QPushButton {

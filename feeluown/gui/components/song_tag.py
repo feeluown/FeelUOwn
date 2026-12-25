@@ -23,6 +23,7 @@ class SongSourceTag(QLabel):
 
         self._source = self.default_text
         self._bitrate = 0
+        self._compact = False
 
         self._app.player.metadata_changed.connect(
             self.on_metadata_changed, aioqueue=True
@@ -61,9 +62,9 @@ class SongSourceTag(QLabel):
                 self.update_text()
 
     def on_metadata_changed(self, metadata):
+        self._bitrate = 0
         if not metadata:
             self._source = ""
-            self._bitrate = 0
         else:
             self._source = t("track-unknown-source")
             # Fill source name.
@@ -82,12 +83,18 @@ class SongSourceTag(QLabel):
                     self._bitrate = props.bitrate
         self.update_text()
 
+    def set_compact(self, compact):
+        if self._compact != compact:
+            self._compact = compact
+            self.update_text()
+
     def update_text(self):
-        if self._source:
-            text = f"{self._source} • {self._bitrate}kbps"
-            self.setText(text)
-        else:
-            self.setText(self.default_text)
+        source = self._source or self.default_text
+        text = source
+        if self._source and self._bitrate:
+            text += f"   {self._bitrate}kbps"
+        self.setText(source if self._compact else text)
+        self.setToolTip(text if self._compact else "")
 
     async def _switch_provider(self, provider_id):
         song = self._app.playlist.current_song

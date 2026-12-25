@@ -20,6 +20,7 @@ from feeluown.gui.drawers import (
     AIIconDrawer,
 )
 from feeluown.gui.helpers import darker_or_lighter, painter_save
+from feeluown.gui.new_year import sunrise_color
 
 
 def _is_test_env():
@@ -132,19 +133,20 @@ class SelfPaintAbstractSquareButton(SelfPaintAbstractButton):
         )
         self.setFixedSize(length, length)
 
-    def paint_round_bg(self, painter):
+    def paint_round_bg(self, painter, color=None):
         painter.save()
         painter.setPen(Qt.PenStyle.NoPen)
-        color = self.palette().color(QPalette.ColorRole.Window)
-        painter.setBrush(darker_or_lighter(color, 120))
+        if color is None:
+            color = darker_or_lighter(self.palette().window().color(), 120)
+        painter.setBrush(color)
         painter.drawEllipse(self.rect())
         painter.restore()
 
-    def paint_round_bg_when_hover(self, painter):
+    def paint_round_bg_when_hover(self, painter, color=None):
         opt = QStyleOptionButton()
         self.initStyleOption(opt)
         if opt.state & QStyle.StateFlag.State_MouseOver:
-            self.paint_round_bg(painter)
+            self.paint_round_bg(painter, color)
 
 
 class ArrowAbstractButton(SelfPaintAbstractSquareButton):
@@ -233,6 +235,31 @@ class SettingsButton(SelfPaintAbstractSquareButton):
         painter.drawPoint(QPoint(x, int(self.width() * 0.3)))
         painter.drawPoint(QPoint(x, int(self.width() * 0.5)))
         painter.drawPoint(QPoint(x, int(self.width() * 0.7)))
+
+
+class FoldButton(SelfPaintAbstractSquareButton):
+    def __init__(self, *, folded=False, parent=None):
+        super().__init__(length=20, parent=parent)
+        self.setCheckable(True)
+        # Checked means collapsed. A down chevron indicates more content.
+        self.setChecked(folded)
+        self.on_toggled(folded)
+        self.toggled.connect(self.on_toggled)
+
+    def on_toggled(self, checked):
+        self.setToolTip(t("fold-expand") if checked else t("fold-collapse"))
+        self.setAccessibleName(self.toolTip())
+
+    @_skip_paint_in_test
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self.paint_round_bg_when_hover(painter)
+        painter.translate(self.width() // 2, self.height() // 2)
+        if not self.isChecked():
+            painter.rotate(180)
+        set_pen_1_5(painter)
+        painter.drawPolyline(QPoint(-4, -2), QPoint(0, 2), QPoint(4, -2))
 
 
 class PlusButton(SelfPaintAbstractSquareButton):
@@ -412,7 +439,23 @@ class PlayButton(SelfPaintAbstractSquareButton):
         self.drawer.draw(painter)
 
 
-class PlayPauseButton(SelfPaintAbstractSquareButton):
+class _PlaybackButton(SelfPaintAbstractSquareButton):
+    sunrise_role: str | None = None
+
+    def _prepare_painter(self, painter):
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        color = None
+        if self.sunrise_role is not None and self.isEnabled():
+            group = self.parentWidget()
+            assert group is not None
+            color = sunrise_color(self.sunrise_role, self.palette(), group.underMouse())
+        if color is not None:
+            painter.setPen(color)
+            color.setAlphaF(0.12)
+        self.paint_round_bg_when_hover(painter, color)
+
+
+class PlayPauseButton(_PlaybackButton):
     def __init__(self, *args, draw_circle=True, **kwargs):
         super().__init__(*args, **kwargs)
 
@@ -462,9 +505,8 @@ class PlayPauseButton(SelfPaintAbstractSquareButton):
     @_skip_paint_in_test
     def paintEvent(self, _):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self._prepare_painter(painter)
         set_pen_width(painter, self._pen_width)
-        self.paint_round_bg_when_hover(painter)
         if self.isChecked():
             with painter_save(painter):
                 painter.translate(self._translate_x, 0)
@@ -481,7 +523,7 @@ class PlayPauseButton(SelfPaintAbstractSquareButton):
             painter.drawEllipse(self._inner_rect)
 
 
-class _PlayXButton(SelfPaintAbstractSquareButton):
+class _PlayXButton(_PlaybackButton):
     def __init__(self, direction, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.drawer = TriangleIconDrawer(
@@ -508,8 +550,7 @@ class _PlayXButton(SelfPaintAbstractSquareButton):
     @_skip_paint_in_test
     def paintEvent(self, _):
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        self.paint_round_bg_when_hover(painter)
+        self._prepare_painter(painter)
         with painter_save(painter):
             painter.translate(self._body_translate * self._body_width, 0)
             self.drawer.draw(painter)

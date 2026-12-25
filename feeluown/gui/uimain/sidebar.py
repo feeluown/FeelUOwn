@@ -2,6 +2,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from PyQt6.QtCore import QSize, Qt
+from PyQt6.QtGui import QPainter
 from PyQt6.QtWidgets import (
     QFrame,
     QLabel,
@@ -18,10 +19,18 @@ from feeluown.i18n import t
 from feeluown.collection import CollectionAlreadyExists, CollectionType
 from feeluown.utils.reader import create_reader, Reader
 from feeluown.utils.aio import run_fn
-from feeluown.gui.components import CollectionListView
-from feeluown.gui.widgets import HomeButton, AIButton
+from feeluown.gui.components.collections import CollectionListView, CollectionListModel
+from feeluown.gui.widgets import AIButton
 from feeluown.gui.widgets.separator import Separator
-from .provider_bar import ProviderBar, ListViewContainer as LVC
+from feeluown.gui.widgets.sidebar_icons import (
+    SidebarNavButton,
+    SIDEBAR_HOME_HEIGHT,
+    SIDEBAR_ROW_HEIGHT,
+)
+from .provider_bar import (
+    ListViewContainer as LVC,
+    ProviderBar,
+)
 
 if TYPE_CHECKING:
     from feeluown.app.gui_app import GuiApp
@@ -47,8 +56,11 @@ class LeftPanel(QScrollArea):
 
     def sizeHint(self):
         size = super().sizeHint()
-        width = min(self._app.width() * 22 // 100, 240)
+        width = min(max(self._app.width() * 22 // 100, 214), 240)
         return QSize(width, size.height())
+
+    def sync_active_page(self, page: str):
+        self.p.sync_active_page(page)
 
     async def show_provider_current_user_playlists(self, provider):
         self.p.playlists_con.show()
@@ -68,7 +80,12 @@ class _LeftPanel(QFrame):
         super().__init__(parent)
         self._app = app
 
-        self.home_btn = HomeButton(height=30, parent=self)
+        self.home_btn = SidebarNavButton(
+            "home",
+            t("homepage"),
+            height=SIDEBAR_HOME_HEIGHT,
+            parent=self,
+        )
         self.ai_btn = None
         self.collections_header = QLabel(t("local-favorites"), self)
         self.collections_header.setToolTip(t("collections-header-tooltip"))
@@ -85,11 +102,13 @@ class _LeftPanel(QFrame):
         self._layout = QVBoxLayout(self)
 
         self._layout.setSpacing(0)
-        self._layout.setContentsMargins(16, 10, 16, 0)
+        self._layout.setContentsMargins(10, 10, 10, 8)
         self._layout.addWidget(self.home_btn)
         # Only users who opt back into the legacy client need a setup hint.
         if app.config.ENABLE_INTERNAL_AI_CLIENT:
-            self.ai_btn = AIButton(height=30, padding=0.2, parent=self)
+            self.ai_btn = AIButton(
+                height=SIDEBAR_ROW_HEIGHT, padding=0.2, parent=self
+            )
             self._layout.addWidget(self.ai_btn)
             if app.ui.ai_chat_overlay is None:
                 self.ai_btn.setDisabled(True)
@@ -97,6 +116,7 @@ class _LeftPanel(QFrame):
             else:
                 self.ai_btn.clicked.connect(app.ui.ai_chat_overlay.show)
         self._layout.addWidget(self.collections_con)
+        self._layout.addSpacing(10)
         self._layout.addWidget(self._top_separator)
         self._layout.addWidget(self.provider_bar)
         self._layout.addStretch(0)
@@ -119,6 +139,29 @@ class _LeftPanel(QFrame):
         else:
             self.home_btn.clicked.connect(self.show_library)
 
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        palette = self.palette()
+        # Separate the sidebar from the page only when the theme gives both
+        # surfaces the same background, as in macOS light mode.
+        if palette.window() == palette.base():
+            with QPainter(self) as painter:
+                painter.setOpacity(0.05)
+                painter.fillRect(event.rect(), palette.windowText())
+
+    def sync_active_page(self, page: str):
+        page = page.partition("?")[0]
+        self.home_btn.set_active(page == "/homepage")
+        self.collections_view.clearSelection()
+        if page.startswith("/colls/"):
+            model = self.collections_view.model()
+            assert isinstance(model, CollectionListModel)
+            for row, coll in enumerate(model.items):
+                if page == f"/colls/{coll.identifier}":
+                    self.collections_view.setCurrentIndex(model.index(row, 0))
+                    break
+        self.provider_bar.sync_active_page(page)
+
     def _toggle_top_layout(self, checked):
         widgets = [
             self._top_separator,
@@ -127,14 +170,8 @@ class _LeftPanel(QFrame):
         ]
         if self.ai_btn is not None:
             widgets.append(self.ai_btn)
-        if checked:
-            self.provider_bar.fold_top_btn.set_direction("down")
-            for w in widgets:
-                w.hide()
-        else:
-            self.provider_bar.fold_top_btn.set_direction("up")
-            for w in widgets:
-                w.show()
+        for widget in widgets:
+            widget.setHidden(checked)
 
     def popup_collection_adding_dialog(self):
         dialog = QDialog(self)

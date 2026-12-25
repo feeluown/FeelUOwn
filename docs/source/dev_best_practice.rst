@@ -72,6 +72,22 @@ UI 设计
     print(app.ui)
     EOF
 
+元旦彩蛋预览
+~~~~~~~~~~~~
+
+在已同步的开发环境中，用 ``FEELUOWN_NEW_YEAR=1 uv run --no-sync fuo`` 启动预览。
+设为 ``0`` 可查看平日效果。未设置时，播放器会在本地时间 1 月 1 日零点
+自动开启彩蛋，1 月 2 日零点恢复。应用回到前台时也会重新核对日期。
+手动预览期间暂停自动切换。
+如果启动时没有加 ``-ns``，还可以在另一个终端直接切换，无需重启或修改系统日期::
+
+    uv run --no-sync fuo exec 'app.ui.preview_new_year(True)'   # 元旦
+    uv run --no-sync fuo exec 'app.ui.preview_new_year(False)'  # 平日
+    uv run --no-sync fuo exec 'app.ui.preview_new_year()'       # 恢复按日期判断
+
+观察侧栏本地收藏集和播放栏。将鼠标移入、移出上一首到下一首之间的区域，
+检查三键配色。无曲目时黑胶为彩色，切歌等待封面时为单色。
+
 
 工程经验
 --------

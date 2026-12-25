@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, Sequence
 
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QPixmap, QGuiApplication
+from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QHBoxLayout, QLabel
 
 from feeluown.i18n import t
@@ -33,7 +33,7 @@ from feeluown.gui.widgets.song_minicard_list import (
     SongMiniCardListDelegate,
     SongMiniCardListModel,
 )
-from feeluown.gui.widgets.selfpaint_btn import TriagleButton
+from feeluown.gui.widgets.selfpaint_btn import FoldButton
 
 if TYPE_CHECKING:
     from feeluown.app.gui_app import GuiApp
@@ -41,8 +41,8 @@ if TYPE_CHECKING:
 
 PlaylistCardMinWidth = 140
 PlaylistCardSpacing = 25
-SongCardHeight = 50
-SongCardPadding = (5, 5, 5, 5)
+SongCardHeight = 48
+SongCardPadding = (0, 5, 12, 5)
 VideoCardMinWidth = 200
 
 
@@ -56,6 +56,7 @@ def create_song_list_view(app: "GuiApp", row_count: int) -> SongMiniCardListView
             songs_list_view,
             card_height=SongCardHeight,
             card_padding=SongCardPadding,
+            card_right_spacing=0,
         )
     )
     songs_list_view.play_song_needed.connect(app.playlist.play_model)
@@ -68,35 +69,17 @@ def _resolve_collapsed_row_count(item_count: int, default_row_count: int) -> int
     return 1 if item_count == 1 else default_row_count
 
 
-class FoldButton(TriagleButton):
-    def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
-        self.setToolTip(t("fold-tooltip"))
-        self.setCheckable(True)
-        self.toggled.connect(self.on_toggled)
-        # Checked means folded, and show down direction. Click to unfold.
-        self.setChecked(True)
-
-    def on_toggled(self, checked):
-        self.setToolTip(
-            t("fold-expand") if checked else t("fold-collapse"),
-        )
-        self.set_direction("down" if checked else "up")
-
-
 class Panel(QWidget):
     # Shared panel chrome for homepage/discovery recommendation blocks.
-    _id_pixmap_cache = {}
-
-    def __init__(self, title, body, pixmap, *, show_icon: bool = True):
+    def __init__(self, title, body, *, app: "GuiApp", provider=None):
         super().__init__(parent=None)
 
-        self.icon_label = QLabel()
+        self.icon_label = QLabel(self)
         self.header = LargeHeader(title)
         self.body = body
-
-        self.icon_label.setFixedSize(20, 20)
-        self.icon_label.setPixmap(pixmap)
+        font = body.font()
+        font.setPixelSize(14)
+        body.setFont(font)
 
         self._layout = QVBoxLayout(self)
         self._layout.setContentsMargins(0, 0, 0, 0)
@@ -105,37 +88,26 @@ class Panel(QWidget):
         self._h_layout = QHBoxLayout()
         self._h_layout.setSpacing(5)
         self._layout.addLayout(self._h_layout)
-        # Homepage may aggregate panels from different providers, while
-        # provider-scoped pages can hide this icon for a cleaner header.
-        if show_icon:
-            self._h_layout.addWidget(self.icon_label)
-        else:
-            self.icon_label.hide()
         self._h_layout.addWidget(self.header)
         self._h_layout.addStretch(1)
-
-        self.fold_unfold_btn = FoldButton(length=16)
+        # The homepage can mix sources. Discovery already identifies its provider.
+        self.icon_label.hide()
+        if provider is not None:
+            pvd_ui = app.pvd_ui_mgr.get(provider.identifier)
+            if pvd_ui is not None:
+                icon = QIcon(pvd_ui.get_colorful_svg())
+                self.icon_label.setPixmap(icon.pixmap(15, 15))
+                self._h_layout.addWidget(self.icon_label)
+                self.icon_label.show()
+            label = QLabel(provider.name)
+            label.setObjectName("panel_source")
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            self._h_layout.addWidget(label)
+        self.fold_unfold_btn = FoldButton(folded=True)
         self._h_layout.addWidget(self.fold_unfold_btn)
         self._h_layout.addSpacing(20)
 
         self._layout.addWidget(self.body)
-
-    @classmethod
-    def get_provider_pixmap(cls, app: "GuiApp", provider_id, width=20):
-        device_pixel_ratio = QGuiApplication.instance().devicePixelRatio()
-        if provider_id in cls._id_pixmap_cache:
-            return cls._id_pixmap_cache[provider_id]
-        pvd_ui = app.pvd_ui_mgr.get(provider_id)
-        if pvd_ui is None:
-            svg = "icons:feeluown.png"
-        else:
-            svg = pvd_ui.get_colorful_svg()
-        pixmap = QPixmap(svg).scaledToWidth(
-            int(width * device_pixel_ratio), Qt.TransformationMode.SmoothTransformation
-        )
-        pixmap.setDevicePixelRatio(device_pixel_ratio)
-        cls._id_pixmap_cache[provider_id] = pixmap
-        return pixmap
 
     async def render(self):
         pass
@@ -146,9 +118,9 @@ class _PlaylistsPanelBase(Panel):
         self,
         title: str,
         app: "GuiApp",
-        provider_id: str,
         *,
         initial_row_count: int = 2,
+        provider=None,
     ):
         self._app = app
         self._initial_row_count = initial_row_count
@@ -168,13 +140,7 @@ class _PlaylistsPanelBase(Panel):
                 card_spacing=PlaylistCardSpacing,
             )
         )
-        pixmap = Panel.get_provider_pixmap(app, provider_id)
-        super().__init__(
-            title,
-            self.playlist_list_view,
-            pixmap,
-            show_icon=True,
-        )
+        super().__init__(title, self.playlist_list_view, app=app, provider=provider)
 
         self.fold_unfold_btn.clicked.connect(self._show_more_or_less)
 
@@ -211,11 +177,9 @@ class RecPlaylistsPanel(_PlaylistsPanelBase):
         super().__init__(
             t("recommended-playlist"),
             app,
-            provider.identifier,
             initial_row_count=initial_row_count,
+            provider=provider if show_icon else None,
         )
-        if not show_icon:
-            self.icon_label.hide()
 
     async def render(self):
         playlists = await run_fn(self._provider.rec_list_daily_playlists)
@@ -235,10 +199,8 @@ class RecPlaylistsCollectionPanel(_PlaylistsPanelBase):
         super().__init__(
             collection.name,
             app,
-            provider_id,
             initial_row_count=initial_row_count,
         )
-        self.icon_label.hide()
 
     async def render(self):
         self.set_playlists(self._playlists)
@@ -261,8 +223,7 @@ class RecSongsCollectionPanel(Panel):
             self._app, self._initial_row_count
         )
 
-        pixmap = Panel.get_provider_pixmap(app, provider_id)
-        super().__init__(collection.name, self.songs_list_view, pixmap, show_icon=False)
+        super().__init__(collection.name, self.songs_list_view, app=app)
         self.fold_unfold_btn.clicked.connect(self._show_more_or_less)
 
     def _show_more_or_less(self, checked):
@@ -309,10 +270,7 @@ class RecAlbumsCollectionPanel(Panel):
             )
         )
 
-        pixmap = Panel.get_provider_pixmap(app, provider_id)
-        super().__init__(
-            collection.name, self.album_list_view, pixmap, show_icon=False
-        )
+        super().__init__(collection.name, self.album_list_view, app=app)
         self.fold_unfold_btn.clicked.connect(self._show_more_or_less)
 
     def _show_more_or_less(self, checked):
@@ -358,10 +316,7 @@ class RecVideosCollectionPanel(Panel):
         )
         self.video_list_view.play_video_needed.connect(self._app.playlist.play_model)
 
-        pixmap = Panel.get_provider_pixmap(app, provider_id)
-        super().__init__(
-            collection.name, self.video_list_view, pixmap, show_icon=False
-        )
+        super().__init__(collection.name, self.video_list_view, app=app)
         self.fold_unfold_btn.clicked.connect(self._show_more_or_less)
 
     def _show_more_or_less(self, checked):

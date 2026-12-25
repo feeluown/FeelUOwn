@@ -1,16 +1,16 @@
 import logging
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import QEvent
-from PyQt6.QtWidgets import QPushButton, QWidget, QHBoxLayout
-from feeluown.gui.widgets.selfpaint_btn import TriagleButton
+from PyQt6.QtCore import QEvent, Qt
+from PyQt6.QtGui import QColor, QPainter, QPainterPath, QPen
+from PyQt6.QtWidgets import QWidget, QHBoxLayout
+from feeluown.gui.widgets.selfpaint_btn import SelfPaintAbstractButton, TriagleButton
 
 from feeluown.player import State
 from feeluown.excs import ProviderIOError
 from feeluown.utils.aio import run_fn
 from feeluown.gui.widgets.textbtn import TextButton
 from feeluown.gui.widgets import PlayPauseButton, PlayNextButton, PlayPreviousButton
-from feeluown.gui.helpers import resize_font
 from feeluown.i18n import t
 
 if TYPE_CHECKING:
@@ -50,9 +50,30 @@ class LyricButton(TextButton):
         return False
 
 
+def _paint_button_symbol(button, path, *, fill=False):
+    painter = QPainter(button)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    color = button.palette().windowText().color()
+    if button.isChecked():
+        color = QColor("#d75a4a")
+    elif not button.underMouse():
+        color.setAlpha(200)
+    painter.translate(button.width() / 2, button.height() / 2)
+    scale = min(button.width(), button.height(), 18) / 24
+    painter.scale(scale, scale)
+    painter.translate(-12, -12)
+    pen = QPen(color, 1.8)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    if fill:
+        painter.setBrush(color)
+    painter.drawPath(path)
+
+
 class WatchButton(TextButton):
     def __init__(self, app: "GuiApp", *args, **kwargs):
-        super().__init__("♨", *args, **kwargs)
+        super().__init__(*args, **kwargs)
         self._app = app
 
         self.setToolTip(
@@ -60,7 +81,8 @@ class WatchButton(TextButton):
         )
 
         self.setCheckable(True)
-        self._setup_ui()
+        self.setAccessibleName(self.toolTip())
+        self.setFixedSize(28, 20)
         self.clicked.connect(self.on_clicked)
 
     def on_clicked(self):
@@ -71,17 +93,22 @@ class WatchButton(TextButton):
         else:
             self.setChecked(False)
 
-    def _setup_ui(self):
-        font = self.font()
-        resize_font(font, -2)
-        self.setFont(font)
+    def paintEvent(self, event):
+        path = QPainterPath()
+        path.moveTo(6, 12)
+        path.cubicTo(0, 14, 1, 20, 12, 20)
+        path.cubicTo(23, 20, 24, 14, 18, 12)
+        for x in (8, 12, 16):
+            path.moveTo(x, 3 if x == 12 else 5)
+            path.cubicTo(x - 3, 9, x + 3, 10, x, 14)
+        _paint_button_symbol(self, path)
 
     def showEvent(self, e):
         self.setChecked(self._app.playlist.watch_mode)
         super().showEvent(e)
 
 
-class FavButton(QPushButton):
+class FavButton(SelfPaintAbstractButton):
     def __init__(self, app: "GuiApp", size=(13, 13), parent=None):
         super().__init__(parent=parent)
         self._app = app
@@ -92,8 +119,19 @@ class FavButton(QPushButton):
         self.toggled.connect(self.on_toggled)
         self.setObjectName("like_btn")
         self.setToolTip(t("local-liked-tracks-add"))
+        self.setAccessibleName(self.toolTip())
 
         self._model = None
+
+    def paintEvent(self, event):
+        path = QPainterPath()
+        path.moveTo(12, 20)
+        path.cubicTo(10, 18.5, 3, 14, 3, 9)
+        path.cubicTo(3, 4, 8.5, 2, 12, 6.5)
+        path.cubicTo(15.5, 2, 21, 4, 21, 9)
+        path.cubicTo(21, 14, 14, 18.5, 12, 20)
+        path.closeSubpath()
+        _paint_button_symbol(self, path, fill=self.isChecked())
 
     def set_model(self, model):
         self._model = model
@@ -116,6 +154,7 @@ class FavButton(QPushButton):
             self.setToolTip(t("local-liked-tracks-add"))
         else:
             self.setToolTip(t("local-liked-tracks-remove"))
+        self.setAccessibleName(self.toolTip())
 
     def already_in_library(self, model):
         coll_library = self._app.coll_mgr.get_coll_library()
@@ -125,7 +164,7 @@ class FavButton(QPushButton):
 class LikeButton(FavButton):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.setFixedSize(15, 15)
+        self.setFixedSize(22, 22)
         self._app.playlist.song_changed_v2.connect(self.on_song_changed)
 
     def on_song_changed(self, song, media):
@@ -217,6 +256,24 @@ class MediaButtonsV2(QWidget):
         self._app.player.video_format_changed.connect(
             self.on_video_format_changed, aioqueue=True
         )
+
+    def setup_sunrise(self):
+        """Group the main bar's transport buttons for the New Year's Day effect."""
+        group = QWidget(self)
+        group.setAttribute(Qt.WidgetAttribute.WA_Hover)
+        group.setFixedHeight(self.pp_btn.height())
+        layout = QHBoxLayout(group)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(self._layout.spacing())
+        for button, role in (
+            (self.previous_btn, "previous"),
+            (self.pp_btn, "play"),
+            (self.next_btn, "next"),
+        ):
+            self._layout.removeWidget(button)
+            button.sunrise_role = role
+            layout.addWidget(button)
+        self._layout.insertWidget(0, group)
 
     def _on_player_state_changed(self, state):
         self.pp_btn.setChecked(state == State.playing)

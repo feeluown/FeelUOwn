@@ -233,6 +233,7 @@ class Browser:
     def on_history_changed(self):
         self.ui.back_btn.setEnabled(self.can_back)
         self.ui.forward_btn.setEnabled(self.can_forward)
+        self.ui.sidebar.sync_active_page(self.current_page or "")
 
     # --------------
     # initialization

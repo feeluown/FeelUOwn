@@ -278,6 +278,34 @@ def test_show_bitrate(qtbot, app_mock):
     metadata = {'title': 'xx'}
     w.song_source_label.on_metadata_changed(metadata)
     assert '100kbps' in w.song_source_label.text()
+    w.song_source_label.set_compact(True)
+    assert '100kbps' not in w.song_source_label.text()
+    assert '100kbps' in w.song_source_label.toolTip()
+    w.song_source_label.set_compact(False)
+    assert '100kbps' in w.song_source_label.text()
+
+
+@pytest.mark.asyncio
+async def test_player_bar_cancels_previous_cover_on_track_change(qtbot, app_mock):
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def load_cover(*_):
+        started.set()
+        try:
+            await asyncio.Future()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    bar = PlayerControlPanel(app_mock)
+    qtbot.addWidget(bar)
+    bar.cover_label.show_cover_with_source = load_cover
+    bar.on_metadata_changed({"artwork": "cover-a"})
+    await asyncio.wait_for(started.wait(), timeout=1)
+    bar.on_metadata_changed({"title": "Song without artwork"})
+    await asyncio.wait_for(cancelled.wait(), timeout=1)
+    assert bar.accent == bar.palette().text().color()
 
 
 def test_playlist_overlay(qtbot, app_mock):
