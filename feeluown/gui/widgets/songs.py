@@ -93,8 +93,11 @@ class ColumnsConfig:
         # Column.song is always set to stetch, the column width is decided by
         #   (total_width - other column widths).
         # So the ratio of column.song does not take any effects actually.
-        ratio = self._widths[column]
-        return int(width * ratio)
+        column_width = int(width * self._widths[column])
+        if column == Column.duration:
+            # Keep mm:ss readable even when the sidebar leaves a narrow list.
+            return max(56, column_width)
+        return column_width
 
     @classmethod
     def default(cls):

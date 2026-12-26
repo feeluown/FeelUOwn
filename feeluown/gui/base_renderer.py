@@ -6,7 +6,7 @@ from typing import runtime_checkable, Protocol
 
 from feeluown.i18n import t
 from feeluown.library import ModelType
-from feeluown.gui.widgets.tabbar import Tab, TabBar
+from feeluown.gui.widgets.tabbar import Tab
 
 
 class LibraryTabRendererMixin:
@@ -58,14 +58,9 @@ class TabBarRendererMixin:
     """
 
     def render_tab_bar(self):
-        tab_bar = TabBar()
-        ui = self._app.ui
-        ui.toolbar.add_stacked_widget(tab_bar)
-        ui.toolbar.set_top_stacked_widget(tab_bar)
-        for tab in self.tabs:
-            tab_bar.addTab(tab[0])
-        tab_bar.setCurrentIndex(self.tab_index)
-        tab_bar.tabBarClicked.connect(self.render_by_tab_index)
+        self.container.set_page_tabs(
+            [tab[0] for tab in self.tabs], self.tab_index, self.render_by_tab_index
+        )
 
     def render_by_tab_index(self, tab_index):
         raise NotImplementedError

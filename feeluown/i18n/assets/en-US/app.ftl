@@ -10,6 +10,7 @@ playlist = Playlist
 recently-played = Recently Played
 unknown = Unknown
 description = Description
+description-empty = No description available.
 
 -error = Error
 -info = Note
@@ -195,7 +196,14 @@ track-provider-blacklist-add-fail = Failed to add to blacklist
 track-radio-mode-remove-latest = In FM mode, if the current { -track } is the last one, it cannot be removed. Please try again later.
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
+playlist-queue = Queue
+mcp-active = An MCP client is connected to the player
+mcp-recent = An MCP client accessed the player in the last minute
+playlist-recent = Recent
+playlist-empty = The queue is empty
+playlist-recent-empty = No recently played songs
 playlist-show = Show current { playlist }
+playlist-hide = Hide playlist
 
 # feeluown.gui.components.search
 # ----------------------------------------
@@ -314,9 +322,8 @@ search-box-tooltip =
     Type text directly to filter, press Enter to search
         Input >>> prefix to execute Python code
         Input "==> Playing Without Regret | Faye Wong" to play a { -track } directly
-        Input "=== What to listen on a rainy day?" to interact with AI
         Input # prefix to filter table content
-        Input > prefix to execute fuo command (not implemented, PR welcome)
+search-box-ai-chat-hint = Type "=== What should I listen to on a rainy day?" to chat with AI
 search-box-ai-chat-unavailable = AI chat is unavailable
 search-box-play-track = Try to play: { $song }
 search-box-play-track-ill-formed = Your input must follow the format: "{ -track } title | Artist name"
@@ -368,27 +375,15 @@ album-filter-compilation-retrospective = Compilation/Retrospective
 
 ## dateTime: [date, datetime]
 ## https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat
-meta-created-at =
-    🕛 Created at
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "short") }
-    </code>
-meta-updated-at =
-    🕛 Updated at
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "short") }
-    </code>
-meta-released-at =
-    🕛 Released at
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "short") }
-    </code>
+meta-created-at = Created at { DATETIME($dateTime) }
+meta-updated-at = Updated at { DATETIME($dateTime) }
+meta-released-at = Released at { DATETIME($dateTime) }
 
 ## songsCount: [int] number of songs, -1 for unknown
 meta-amount-songs = { $songsCount ->
     [-1] Unknown
     [0] No songs
-    *[other] <code style="font-size: medium">{ $songsCount }</code> songs
+    *[other] { $songsCount } songs
 }
 
 # feeluown.gui.widgets.songs
@@ -443,6 +438,32 @@ ai-radio-preview-loading = Fetching AI Radio songs...
 ai-radio-preview-failed = AI failed to recommend a song...
 fm-candidate-badge = Candidate
 
+# feeluown.gui.components.curated_radio
+radio-program-title = Radio program
+radio-program-remaining = { $count ->
+    [one] One song left
+   *[other] { $count } songs left
+    }
+radio-program-minutes = About { $minutes } min
+radio-program-finite = Stops at the end
+radio-program-last = Last song · Stops at the end
+radio-program-ended = Radio ended
+radio-program-next = Up next · { $title } by { $artist }
+radio-program-stop = End radio
+radio-card-title = Desktop radio card
+radio-card-hide = Hide the card and keep playing
+radio-card-live = On air
+radio-card-paused = Paused
+radio-card-loading = Loading
+radio-card-like = Like
+radio-card-dislike = Dislike
+radio-card-more = More like this
+radio-card-saved = Noted
+radio-card-like-hint = Like this song for this program. Click again to undo.
+radio-card-dislike-hint = Mark this song as disliked and skip it now
+radio-card-more-hint = Save this song as a reference for the assistant’s next adjustment. Click again to undo.
+radio-card-next = Up next
+
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------
 ## released: [string]
@@ -478,6 +499,19 @@ lyric-display-mode = Display mode
 lyric-mode-classic = Classic lyrics
 lyric-mode-mini = Mini
 lyric-mode-multiline = Multiline lyrics
+lyric-comments = Song comments
+lyric-comments-show = Show comments
+comments-sort-hot = Hottest
+comments-sort-recommended = Recommended
+comments-sort-latest = Latest
+comments-refresh = Refresh
+comments-close = Close comments
+comments-no-song = Play a song to see its comments.
+comments-unavailable = This music source does not support song comments.
+comments-sort-unavailable = This music source only provides its default hot comments.
+comments-loading = Loading comments…
+comments-empty = No comments yet.
+comments-load-failed = Could not load comments. Click Refresh to try again.
 lyric-hide = Hide desktop lyrics
 lyric-background-color = Background color
 lyric-text-color = Text color
@@ -487,7 +521,20 @@ lyric-window-auto-resize = Auto resize
 
 # feeluown.gui.uimain.nowplaying_overlay
 # ----------------------------------------
-similar-tracks = Similar{ -track }
+nowplaying-title = Now Playing
+nowplaying-back = Back to library
+nowplaying-mini = Switch to small window
+nowplaying-pin = Keep on top
+nowplaying-more = More actions
+nowplaying-cover = Cover
+nowplaying-idle = Nothing playing
+nowplaying-larger = Larger lyrics
+nowplaying-smaller = Smaller lyrics
+nowplaying-reset = Reset text size
+nowplaying-watch = Watch mode
+nowplaying-follow = Follow lyrics
+nowplaying-seek = Double-click to play from here
+similar-tracks = Similar { -track }s
 track-hot-comments = Hot comments
 movie-mode-exit = Exit movie mode
 
@@ -511,11 +558,11 @@ collections-header-tooltip =
     You can manually edit the .fuo file to edit the music resources in the { -track-collection },
     or drag and drop { -track }s in the interface to add or remove them.
 ai-configure-tooltip =
-    You need to install the Python third-party library openai,
-    and configure the following settings to use the AI assistant
-    config.OPENAI_API_KEY = sk-xxx
-    config.OPENAI_API_BASEURL = http://xxx
-    config.OPENAI_API_MODEL = model name
+    Install feeluown[ai] and configure the built-in AI assistant
+    config.ENABLE_INTERNAL_AI_CLIENT = True
+    config.OPENAI_API_KEY = "sk-xxx"
+    config.OPENAI_API_BASEURL = "https://example.com/v1"
+    config.OPENAI_MODEL = "model name"
 
 collection-id = ID
 collection-title = Title
@@ -564,7 +611,8 @@ playlist-name = { -track-list } Name
 # ----------------------------------------
 track-lyrics = Lyrics
 track-start-play = Play
-track-webpage-url-copy = Copy webpage URL
+track-webpage-url-copy = Copy link
+similar-tracks-empty = No similar tracks found.
 track-belongs-album = { -album(capitalization: "uppercase") }
 release-date = Release date
 track-genre = Genre
@@ -604,6 +652,10 @@ fold-expand = Expand
 fold-collapse = Collapse
 fold-tooltip = { fold-expand }/{ fold-collapse }
 recommended-playlist = Made for You
+festival-auto = Show decorations on holidays
+festival-christmas = Merry Christmas
+festival-new-year = Happy New Year { $year }
+festival-midnight = At { $time } in this song, { $year } began.
 recommended-daily-playlist = Daily Mixes
 recommended-feelin-lucky = Just listening
 recommended-videos = Take a look
@@ -700,6 +752,7 @@ tray-toggle-playpause = { $action ->
 tray-skip-track-next = Next
 tray-skip-track-prev = Previous
 
+tray-show-mini = Show mini player
 tray-desktop-lyrics = Desktop lyrics
 tray-quit-application = Quit
 

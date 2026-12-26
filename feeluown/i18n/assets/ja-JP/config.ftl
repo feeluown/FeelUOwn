@@ -21,6 +21,7 @@ notify-on-track-changed-desc = { -track }切り替え時にデスクトップ通
 notify-duration-desc = デスクトップ通知保持時間 (ms)
 playback-crossfade-desc = 再生/一時停止 クロスフェード
 playback-crossfade-duration-desc = クロスフェード持続時間
+enable-internal-ai-client-desc = API キーを使う内蔵 AI アシスタントと AI ラジオを有効にする
 openai-api-baseurl-desc = OpenAI API 基本URL
 openai-api-key-desc = OpenAI APIキー
 openai-model-desc = OpenAIモデル名

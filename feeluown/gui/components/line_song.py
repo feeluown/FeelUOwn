@@ -83,7 +83,13 @@ class LineSongLabel(QLabel):
         self._txt = self._raw_text = text
         self._text_rect = self.fontMetrics().boundingRect(self._raw_text)
         self._pos = 0
+        self.updateGeometry()
         self.update()
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        hint.setWidth(self.fontMetrics().horizontalAdvance(self._raw_text) + 2)
+        return hint
 
     def enterEvent(self, event):
         # we do not compare text_rect with self_rect here because of

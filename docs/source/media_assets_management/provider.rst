@@ -26,6 +26,13 @@ provider 是我们访问具体一个音乐平台资源音乐的入口。
 协议
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
+歌曲评论可以实现可选的 ``SupportsSongComments`` 协议，通过
+``song_list_comments(song, sort=CommentSort.hot, limit=10)`` 获取评论。
+``CommentSort`` 支持 ``hot``（平台最热排序）、``recommended``（平台推荐顺序）
+和 ``latest``（时间倒序），返回数量不超过 ``limit``。最热排序应由平台接口提供，
+不应只对已取回的一页评论按点赞数重新排序。原有 ``SupportsSongHotComments``
+协议保持不变。
+
 .. automodule:: feeluown.library.provider_protocol
    :members:
 

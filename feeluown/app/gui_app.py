@@ -93,7 +93,7 @@ class GuiApp(App, QWidget):
         self.browser = Browser(self)
         self.ui = Ui(self)
         if self.config.ENABLE_TRAY:
-            self.tray = Tray(self)
+            self.tray = Tray(self, parent=self)
         self.show_msg = self.ui._message_line.show_msg
 
     def initialize(self):
@@ -120,12 +120,20 @@ class GuiApp(App, QWidget):
         lyric = gui.get('lyric', {})
         local_storage = gui.get('browser', {}).get('local_storage', {})
         self.browser.local_storage = local_storage
+        self.ui.festival.last_shown = gui.get('festival_last_shown')
+        self.ui.festival.set_enabled(gui.get('festival_enabled', True))
         self.ui.lyric_window.apply_state(lyric)
+        self.ui.radio_card.apply_state(gui.get('radio_card', {}))
+        self.ui.nowplaying_overlay.apply_state(gui.get('nowplaying', {}))
 
     def dump_state(self):
         state = super().dump_state()
         state['gui'] = {
+            'festival_enabled': self.ui.festival.enabled,
+            'festival_last_shown': self.ui.festival.last_shown,
             'lyric': self.ui.lyric_window.dump_state(),
+            'radio_card': self.ui.radio_card.dump_state(),
+            'nowplaying': self.ui.nowplaying_overlay.dump_state(),
             'browser': {
                 'local_storage': self.browser.local_storage
             }
@@ -135,6 +143,16 @@ class GuiApp(App, QWidget):
     def closeEvent(self, _):
         if not self.config.ENABLE_TRAY:
             self.exit()
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key.Key_Escape:
+            if self.ui.playlist_overlay.isVisible():
+                self.ui.playlist_overlay.hide()
+                return
+            if self.ui.nowplaying_overlay.isVisible():
+                self.ui.nowplaying_overlay.back()
+                return
+        super().keyPressEvent(event)
 
     def mouseReleaseEvent(self, e):
         if not self.rect().contains(e.position().toPoint()):

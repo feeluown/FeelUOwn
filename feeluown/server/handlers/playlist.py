@@ -42,7 +42,7 @@ class PlaylistHandler(AbstractHandler):
         # FIXME: a little bit tricky
         for song in self.playlist.list():
             if reverse(song) == song_uri:
-                self.playlist.remove(song)
+                self.playlist.remove(song, by_user=True)
                 break
 
     def list(self):

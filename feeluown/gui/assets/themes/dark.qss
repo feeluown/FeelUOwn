@@ -14,23 +14,35 @@ Separator {
     background-color: #444;
 }
 
+MagicBox {
+    background: rgba(255, 255, 255, 16);
+}
+MagicBox[onCover="true"] {
+    background: rgba(18, 18, 22, 105);
+    placeholder-text-color: rgba(255, 255, 255, 180);
+}
+MagicBox[onCover="true"]:!focus {
+    border: 1px solid rgba(255, 255, 255, 36);
+}
+#detail_meta {
+    color: rgba(255, 255, 255, 180);
+}
+TextButton[pageAction="secondary"] {
+    background: rgba(255, 255, 255, 15);
+}
+TextButton[pageAction="secondary"]:hover {
+    background: rgba(255, 255, 255, 28);
+}
+TextButton[pageAction="secondary"]:pressed {
+    background: rgba(255, 255, 255, 42);
+}
+#panel_source, PlayerControlPanel SongSourceTag, PlayerControlPanel DurationLabel {
+    color: #aaa;
+}
 TextButton {
     border: 1px solid #555;
 }
 
 TextButton:pressed, ToolbarButton:pressed {
     background-color: #3e3e3e;
-}
-
-#like_btn {
-    border-image: url(icons:like_dark.png);
-}
-#like_btn:checked {
-    border-image: url(icons:like_checked_dark.png);
-}
-#download_btn {
-    border-image: url(icons:download_dark.png);
-}
-#download_btn:checked {
-    border-image: url(icons:already_downloaded_dark.png);
 }

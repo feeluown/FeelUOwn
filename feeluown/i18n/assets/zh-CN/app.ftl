@@ -10,6 +10,7 @@ playlist = 播放列表
 recently-played = 最近播放
 unknown = 未知
 description = 简介
+description-empty = 暂无简介
 
 -error = 错误
 -info = 提示
@@ -194,7 +195,14 @@ track-radio-mode-remove-latest = FM 模式下，如果当前{ -track }是最后�
 
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
+playlist-queue = 队列
+mcp-active = MCP 客户端正在访问播放器
+mcp-recent = 最近 1 分钟内有 MCP 客户端访问过播放器
+playlist-recent = 最近播放
+playlist-empty = 队列为空
+playlist-recent-empty = 暂无播放记录
 playlist-show = 显示当前{ playlist }
+playlist-hide = 收起播放列表
 
 # feeluown.gui.components.search
 # ----------------------------------------
@@ -287,9 +295,8 @@ search-box-tooltip =
     直接输入文字可以进行过滤，按 Enter 可以搜索
     输入 >>> 前缀之后，可以执行 Python 代码
     输入 “==> 执迷不悔 | 王菲”，可以直接播放{ -track }
-    输入 “=== 下雨天听点啥？”，可以和 AI 互动
     输入 # 前缀之后，可以过滤表格内容
-    输入 > 前缀可以执行 fuo 命令（未实现，欢迎 PR）
+search-box-ai-chat-hint = 输入 “=== 下雨天听点啥？”，可以和 AI 互动
 search-box-ai-chat-unavailable = AI 聊天功能不可用
 search-box-play-track = 尝试播放：{ $song }
 search-box-play-track-ill-formed = 你输入的内容需要符合格式：“{ -track }标题 | 歌手名”
@@ -347,27 +354,15 @@ album-filter-compilation-retrospective = 合辑/精选辑
 
 ## dateTime: [date, datetime]
 ## https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat
-meta-created-at =
-    🕛 创建于
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
-meta-updated-at =
-    🕛 更新于
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
-meta-released-at =
-    🕛 发布于
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
+meta-created-at = 创建于 { DATETIME($dateTime) }
+meta-updated-at = 更新于 { DATETIME($dateTime) }
+meta-released-at = 发布于 { DATETIME($dateTime) }
 
 ## songsCount: [int] number of songs, -1 for unknown
 meta-amount-songs = { $songsCount ->
     [-1] 未知
     [0] 无歌曲
-    *[other] <code style="font-size: medium">{ $songsCount }</code> 首歌曲
+    *[other] { $songsCount } 首歌曲
 }
 
 # feeluown.gui.widgets.volume_button
@@ -444,6 +439,29 @@ ai-radio-preview-loading = 正在获取电台歌曲...
 ai-radio-preview-failed = AI 推荐歌曲失败...
 fm-candidate-badge = 候选
 
+# feeluown.gui.components.curated_radio
+radio-program-title = 电台节目
+radio-program-remaining = 还剩 { $count } 首
+radio-program-minutes = 约 { $minutes } 分钟
+radio-program-finite = 播完停止
+radio-program-last = 最后一首 · 播完停止
+radio-program-ended = 电台已结束
+radio-program-next = 下一首　{ $title } · { $artist }
+radio-program-stop = 结束电台
+radio-card-title = 桌面电台卡片
+radio-card-hide = 隐藏卡片，继续播放
+radio-card-live = 直播中
+radio-card-paused = 已暂停
+radio-card-loading = 加载中
+radio-card-like = 喜欢
+radio-card-dislike = 不想听
+radio-card-more = 多来点这种
+radio-card-saved = 已记录
+radio-card-like-hint = 标记为本次电台喜欢的歌曲，再点一次可撤销
+radio-card-dislike-hint = 记录这首歌不想听，并立即跳过
+radio-card-more-hint = 记录这首歌，供助手下次调台时参考。再点一次可撤销
+radio-card-next = 接下来
+
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------
 album-released-at = 专辑发行日期：{ $released }
@@ -474,6 +492,19 @@ lyric-display-mode = 展示模式
 lyric-mode-classic = 经典歌词
 lyric-mode-mini = 迷你
 lyric-mode-multiline = 多行歌词
+lyric-comments = 歌曲评论
+lyric-comments-show = 显示评论
+comments-sort-hot = 最热
+comments-sort-recommended = 推荐
+comments-sort-latest = 最新
+comments-refresh = 刷新
+comments-close = 关闭评论
+comments-no-song = 播放歌曲后查看评论。
+comments-unavailable = 当前音乐来源不支持歌曲评论。
+comments-sort-unavailable = 当前音乐来源仅支持默认热评，无法按此方式排序。
+comments-loading = 正在加载评论…
+comments-empty = 暂无评论。
+comments-load-failed = 评论加载失败，请点击刷新重试。
 lyric-hide = 隐藏桌面歌词
 lyric-background-color = 背景颜色
 lyric-text-color = 文字颜色
@@ -483,6 +514,19 @@ lyric-window-auto-resize = 大小自动
 
 # feeluown.gui.uimain.nowplaying_overlay
 # ----------------------------------------
+nowplaying-title = 正在播放
+nowplaying-back = 返回音乐库
+nowplaying-mini = 切换到小窗
+nowplaying-pin = 窗口置顶
+nowplaying-more = 更多操作
+nowplaying-cover = 封面
+nowplaying-idle = 还没有播放歌曲
+nowplaying-larger = 放大歌词
+nowplaying-smaller = 缩小歌词
+nowplaying-reset = 恢复默认字号
+nowplaying-watch = 观看模式
+nowplaying-follow = 回到当前
+nowplaying-seek = 双击从这里播放
 similar-tracks = 相似{ -track }
 track-hot-comments = 热门评论
 movie-mode-exit = 退出视频模式
@@ -506,10 +550,11 @@ collections-header-tooltip =
 
     手动编辑 fuo 文件即可编辑{ -track-collection }中的音乐资源，也可以在界面上拖拽来增删{ -track }。
 ai-configure-tooltip =
-    你需要安装 Python 三方库 openai，并且配置如下配置项，你就可以使用 AI 助手了
-    config.OPENAI_API_KEY = sk-xxx
-    config.OPENAI_API_BASEURL = http://xxx
-    config.OPENAI_API_MODEL = model name
+    请安装 feeluown[ai] 并在配置文件中设置
+    config.ENABLE_INTERNAL_AI_CLIENT = True
+    config.OPENAI_API_KEY = "sk-xxx"
+    config.OPENAI_API_BASEURL = "https://example.com/v1"
+    config.OPENAI_MODEL = "模型名称"
 
 collection-id = ID
 collection-title = 标题
@@ -557,7 +602,8 @@ playlist-name = { -track-list }名
 # ----------------------------------------
 track-lyrics = 歌词
 track-start-play = 播放
-track-webpage-url-copy = 复制网页地址
+track-webpage-url-copy = 复制链接
+similar-tracks-empty = 暂无相似歌曲
 track-belongs-album = 所属{ -album }
 release-date = 发行日期
 track-genre = 曲风
@@ -598,6 +644,10 @@ fold-collapse = 收起
 fold-tooltip = { fold-expand }/{ fold-collapse }
 
 recommended-playlist = 推荐歌单
+festival-auto = 节日当天自动显示节日装饰
+festival-christmas = 圣诞快乐
+festival-new-year = { $year } 新年快乐
+festival-midnight = 这首歌的 { $time }，刚好是 { $year } 年的第一秒。
 recommended-daily-playlist = 每日推荐
 recommended-feelin-lucky = 随便听听
 recommended-videos = 瞅瞅
@@ -692,6 +742,7 @@ tray-toggle-playpause = { $action ->
 tray-skip-track-next = 下一首
 tray-skip-track-prev = 上一首
 
+tray-show-mini = 显示小窗
 tray-desktop-lyrics = 桌面歌词
 tray-quit-application = 退出
 

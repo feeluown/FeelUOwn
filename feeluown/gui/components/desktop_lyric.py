@@ -1,8 +1,10 @@
 from PyQt6.QtCore import Qt, QRectF
 from PyQt6.QtGui import (
     QColor, QFont, QFontMetrics, QImage, QLinearGradient, QPainter, QPainterPath,
+    QKeySequence, QShortcut,
 )
 from PyQt6.QtWidgets import (
+    QAbstractItemView,
     QSizeGrip,
     QStyledItemDelegate,
     QStyleOptionViewItem,
@@ -10,12 +12,27 @@ from PyQt6.QtWidgets import (
     QWidget,
 )
 
-from feeluown.gui.components.nowplaying import NowplayingLyricView
-from feeluown.gui.helpers import elided_text, to_cover_media_by_source
+from feeluown.gui.widgets.lyric import LyricView
+from feeluown.gui.helpers import elided_text, resize_font, to_cover_media_by_source
 from feeluown.utils.aio import run_afn
 
 
 class _FadingLyricDelegate(QStyledItemDelegate):
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        view = self.parent()
+        font = QFont(view.font())
+        current = view.currentItem()
+        if current is not None:
+            distance = abs(index.row() - view.currentRow())
+            font.setPixelSize(max(
+                font.pixelSize(), current.font().pixelSize() - distance * 2,
+            ))
+            if distance == 0:
+                font.setWeight(QFont.Weight.DemiBold)
+        option.font = font
+        option.fontMetrics = QFontMetrics(font)
+
     def sizeHint(self, option, index):
         option = QStyleOptionViewItem(option)
         self.initStyleOption(option, index)
@@ -29,7 +46,6 @@ class _FadingLyricDelegate(QStyledItemDelegate):
         view = self.parent()
         painter.save()
         if index == view.currentIndex():
-            option.font.setWeight(QFont.Weight.DemiBold)
             painter.setPen(QColor("#ffffff"))
         else:
             gradient = QLinearGradient(0, 0, 0, view.viewport().height())
@@ -45,6 +61,30 @@ class _FadingLyricDelegate(QStyledItemDelegate):
             elided_text(option.text, option.rect.width(), option.font),
         )
         painter.restore()
+
+
+class _DesktopLyricView(LyricView):
+    def __init__(self, app, parent):
+        super().__init__(parent)
+        app.live_lyric.lyrics_changed.connect(self.on_lyric_changed, aioqueue=True)
+        app.live_lyric.line_changed.connect(self.on_line_changed)
+        self._alignment = Qt.AlignmentFlag.AlignCenter
+        self._highlight_font_size = 25
+        font = self.font()
+        font.setPixelSize(17)
+        self.setFont(font)
+
+    def zoom(self, delta):
+        font = self.font()
+        old_size = font.pixelSize()
+        resize_font(font, delta)
+        self._highlight_font_size += font.pixelSize() - old_size
+        self.setFont(font)
+        current = self.currentItem()
+        self.on_item_changed(current, None)
+        self.doItemsLayout()
+        if current is not None:
+            self.scrollToItem(current, QAbstractItemView.ScrollHint.PositionAtCenter)
 
 
 class DesktopLyricCard(QWidget):
@@ -63,11 +103,21 @@ class DesktopLyricCard(QWidget):
         self.drag_area.setFixedHeight(12)
         self.drag_area.setCursor(Qt.CursorShape.SizeAllCursor)
 
-        self.lyric_view = NowplayingLyricView(self._app, parent=self)
+        self.lyric_view = _DesktopLyricView(self._app, parent=self)
         self.lyric_view.setItemDelegate(_FadingLyricDelegate(self.lyric_view))
+        self.lyric_view.currentItemChanged.connect(self.lyric_view.doItemsLayout)
         self.lyric_view.setAutoFillBackground(False)
         self.lyric_view.viewport().setAutoFillBackground(False)
         self.lyric_view.set_lyric(self._app.live_lyric.current_lyrics[0])
+        QShortcut(QKeySequence.StandardKey.ZoomIn, self).activated.connect(
+            lambda: self.lyric_view.zoom(+1)
+        )
+        QShortcut(QKeySequence.StandardKey.ZoomOut, self).activated.connect(
+            lambda: self.lyric_view.zoom(-1)
+        )
+        QShortcut(QKeySequence("Ctrl+="), self).activated.connect(
+            lambda: self.lyric_view.zoom(+1)
+        )
         self.size_grip = QSizeGrip(self)
         self.size_grip.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
 

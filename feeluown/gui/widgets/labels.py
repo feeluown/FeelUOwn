@@ -1,5 +1,5 @@
 from PyQt6.QtCore import QTime, Qt
-from PyQt6.QtGui import QPalette, QColor
+from PyQt6.QtGui import QPalette, QColor, QFont
 from PyQt6.QtWidgets import QLabel, QSizePolicy
 
 from feeluown.utils.utils import parse_ms
@@ -50,6 +50,29 @@ class ElidedLineLabel(QLabel):
     def resizeEvent(self, e):
         self._auto_adjust_text()
         return super().resizeEvent(e)
+
+
+class PageTitle(ElidedLineLabel):
+    """Reserve room for the unabridged title when space becomes available."""
+
+    def __init__(self, parent=None, size=24):
+        super().__init__(parent=parent)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setMinimumWidth(1)
+        font = self.font()
+        font.setPixelSize(size)
+        font.setWeight(QFont.Weight.DemiBold)
+        self.setFont(font)
+
+    def set_src_text(self, text):
+        super().set_src_text(text)
+        self.setToolTip(text)
+        self.updateGeometry()
+
+    def sizeHint(self):
+        hint = super().sizeHint()
+        hint.setWidth(self.fontMetrics().horizontalAdvance(self._src_text) + 1)
+        return hint
 
 
 class DurationLabel(QLabel):

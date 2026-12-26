@@ -275,12 +275,53 @@ def test_show_bitrate(qtbot, app_mock):
     app_mock.player.current_media = Media('http://', bitrate=100)
     w = PlayerControlPanel(app_mock)
     qtbot.addWidget(w)
-    metadata = {'title': 'xx'}
-    w.song_source_label.on_metadata_changed(metadata)
-    assert '100kbps' in w.song_source_label.text()
+    label = w.song_source_label
+    label.on_metadata_changed({'title': 'xx'})
+    full_text = label.text()
+    assert '100kbps' in full_text
+    label.set_compact(True)
+    source = label.text()
+    assert '100kbps' not in source
+    assert label.toolTip() == full_text
+
+    # A narrow header drops the bitrate before shortening the source name.
+    width = label.fontMetrics().horizontalAdvance(source)
+    label.set_compact(False, width_limit=width + 1)
+    assert label.text() == source
+    label.set_compact(False, width_limit=width // 2)
+    assert label.text() != source
+    assert label.toolTip() == full_text
+    label.set_compact(False)
+    assert label.text() == full_text
+    assert not label.toolTip()
+
+
+@pytest.mark.asyncio
+async def test_player_bar_cancels_previous_cover_on_track_change(qtbot, app_mock):
+    started = asyncio.Event()
+    cancelled = asyncio.Event()
+
+    async def load_cover(*_):
+        started.set()
+        try:
+            await asyncio.Future()
+        except asyncio.CancelledError:
+            cancelled.set()
+            raise
+
+    bar = PlayerControlPanel(app_mock)
+    qtbot.addWidget(bar)
+    bar.cover_label.show_cover_with_source = load_cover
+    bar.on_metadata_changed({"artwork": "cover-a"})
+    await asyncio.wait_for(started.wait(), timeout=1)
+    bar.on_metadata_changed({"title": "Song without artwork"})
+    await asyncio.wait_for(cancelled.wait(), timeout=1)
+    assert bar.accent == bar.palette().text().color()
 
 
 def test_playlist_overlay(qtbot, app_mock):
+    app_mock.config.ENABLE_INTERNAL_AI_CLIENT = True
+    app_mock.fm.curated_radio = None
     app_mock.playlist.playback_mode = PlaybackMode.one_loop
     app_mock.playlist.list.return_value = []
     app_mock.ai = None
@@ -293,16 +334,18 @@ def test_playlist_overlay(qtbot, app_mock):
 
 
 def test_playlist_overlay_enter_ai_radio(qtbot, app_mock, mocker):
+    app_mock.config.ENABLE_INTERNAL_AI_CLIENT = True
     app_mock.playlist.playback_mode = PlaybackMode.one_loop
     app_mock.playlist.mode = PlaylistMode.normal
     app_mock.ai = FakeAI()
     app_mock.fm.is_active = False
+    app_mock.fm.curated_radio = None
     app_mock.ui.ai_chat_overlay.show = mocker.MagicMock()
     app_mock.ui.ai_chat_overlay.raise_ = mocker.MagicMock()
     w = PlaylistOverlay(app_mock)
     qtbot.addWidget(w)
 
-    w.enter_ai_radio()
+    w._ai_radio_btn.click()
 
     assert app_mock.ai.radio is not None
     assert app_mock.ai.activate_radio_calls == [True]
@@ -1648,6 +1691,7 @@ def test_playlist_overlay_uses_fm_candidate_delegate_on_playlist_tab(
     app_mock.ai = FakeAI()
     app_mock.ai.radio = FakeAIRadio()
     app_mock.fm.is_active = False
+    app_mock.fm.curated_radio = None
     app_mock.size.return_value = QSize(960, 600)
     w = PlaylistOverlay(app_mock)
     qtbot.addWidget(w)

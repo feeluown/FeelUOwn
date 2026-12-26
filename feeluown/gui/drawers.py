@@ -159,10 +159,8 @@ class PixmapDrawer(SizedPixmapDrawer):
         if self._widget.width() != self._img_old_width:
             self._img_old_width = self._widget.width()
             assert self._img is not None
-            new_img = self._img.scaledToWidth(
-                self._img_old_width, Qt.TransformationMode.SmoothTransformation
-            )
-            self._pixmap = QPixmap(new_img)
+            self._pixmap = QPixmap(self._scale_image(self._img))
+            self._pixmap.setDevicePixelRatio(self._device_pixel_ratio)
 
     def _draw_pixmap(self, painter: QPainter):
         self.maybe_update_pixmap()

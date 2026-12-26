@@ -5,23 +5,35 @@ TopPanel {
     );
 }
 
+MagicBox {
+    background: rgba(0, 0, 0, 14);
+}
+MagicBox[onCover="true"] {
+    background: rgba(255, 255, 255, 172);
+    placeholder-text-color: rgba(0, 0, 0, 180);
+}
+MagicBox[onCover="true"]:!focus {
+    border: 1px solid rgba(0, 0, 0, 36);
+}
+#detail_meta {
+    color: rgba(0, 0, 0, 180);
+}
+TextButton[pageAction="secondary"] {
+    background: rgba(0, 0, 0, 15);
+}
+TextButton[pageAction="secondary"]:hover {
+    background: rgba(0, 0, 0, 28);
+}
+TextButton[pageAction="secondary"]:pressed {
+    background: rgba(0, 0, 0, 42);
+}
+#panel_source, PlayerControlPanel SongSourceTag, PlayerControlPanel DurationLabel {
+    color: #505050;
+}
 TextButton {
     border: 1px solid #CCC;
 }
 
 TextButton:pressed, ToolbarButton:pressed {
     background-color: #DDD;
-}
-
-#like_btn {
-    border-image: url(icons:like.png);
-}
-#like_btn:checked {
-    border-image: url(icons:like_checked_dark.png);
-}
-#download_btn {
-    border-image: url(icons:download.png);
-}
-#download_btn:checked {
-    border-image: url(icons:already_download.png);
 }

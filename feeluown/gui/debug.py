@@ -1,4 +1,5 @@
 import asyncio
+import argparse
 from contextlib import contextmanager
 import os
 from types import SimpleNamespace
@@ -7,9 +8,11 @@ from PyQt6.QtCore import QDir, QTimer
 from PyQt6.QtWidgets import QApplication, QHBoxLayout, QWidget
 
 from feeluown.debug import *  # noqa
+from feeluown.gui.theme import ThemeManager
+from feeluown.library import BriefSongModel, BriefUserModel, CommentModel, CommentSort
 from feeluown.player import State
 from feeluown.player.lyric import Line, Lyric
-from feeluown.utils.compat import DefaultQEventLoopPolicy
+from feeluown.utils.compat import DefaultQEventLoopPolicy, PatchedQEventLoop
 from feeluown.utils.dispatch import Signal
 
 
@@ -96,7 +99,11 @@ class _MiniPlayerDebugPlayer:
 
 class _MiniPlayerDebugPlaylist:
     def __init__(self):
-        self.current_song = None
+        self.current_song = BriefSongModel(
+            identifier="debug-song", source="debug", title="Debug Song",
+            artists_name="FeelUOwn",
+        )
+        self.song_changed = Signal()
         self.play_model_stage_changed = Signal()
 
     def previous(self):
@@ -119,13 +126,62 @@ class _MiniPlayerDebugLiveLyric:
         self.current_line = Line(lyric.current_s, "", False)
 
 
-def create_mini_player_debug_app():
-    return SimpleNamespace(
+class _DebugCommentsProvider:
+    identifier = "debug"
+    name = "Debug"
+
+    def song_list_comments(self, song, *, sort=CommentSort.hot, limit=10):
+        contents = [
+            "这首歌总能让我想起回家的路，听到前奏就觉得安心。",
+            "A quiet song for the end of a long day.",
+            "耳机里是熟悉的旋律，窗外的城市慢慢亮起了灯。",
+            "The small details in the arrangement get better with every listen.",
+            "第一次听还是学生，现在再听，又有了不一样的感受。",
+            "循环播放了一整晚，最喜欢中间那段轻轻的和声。",
+            "Some songs stay with you long after the last note.",
+            "希望每个认真听歌的人，今天都有一个好心情。",
+            "这一句歌词刚好说出了我一直没有说出口的话。",
+            "Glad I found this song today. Added it to my evening playlist.",
+        ]
+        likes = [19, 102, 7, 36, 248, 64, 12, 89, 305, 55]
+        comments = [
+            CommentModel(
+                identifier=f"{song.identifier}-{index}", source="debug",
+                user=BriefUserModel(
+                    identifier=str(index), source="debug", name=f"Listener {index + 1}",
+                ),
+                content=content, liked_count=likes[index],
+                time=1764547200 + index * 3600,
+            )
+            for index, content in enumerate(contents)
+        ]
+        ranked = {
+            CommentSort.hot: sorted(comments, key=lambda item: item.liked_count,
+                                    reverse=True),
+            CommentSort.recommended: comments,
+            CommentSort.latest: list(reversed(comments)),
+        }
+        return ranked[sort][:limit]
+
+
+def create_mini_player_debug_app(theme="auto"):
+    provider = _DebugCommentsProvider()
+    qapp = QApplication.instance()
+    app = SimpleNamespace(
+        config=SimpleNamespace(THEME=theme),
+        started=Signal(),
+        palette=qapp.palette,
+        setPalette=qapp.setPalette,
         player=_MiniPlayerDebugPlayer(),
         playlist=_MiniPlayerDebugPlaylist(),
         live_lyric=_MiniPlayerDebugLiveLyric(),
-        library=SimpleNamespace(get=lambda _source: None),
+        library=SimpleNamespace(
+            get=lambda source: provider if source == provider.identifier else None,
+        ),
     )
+    app.theme_mgr = ThemeManager(app)
+    app.theme_mgr.initialize()
+    return app
 
 
 def start_mini_player_debug_updates(app, parent):
@@ -142,3 +198,51 @@ def start_mini_player_debug_updates(app, parent):
     timer.timeout.connect(update_line)
     timer.start(1200)
     return timer
+
+
+def run_lyric_debug(argv=None):
+    """Run desktop lyrics and optional sample comments without network access."""
+    from PyQt6.QtGui import QKeySequence, QShortcut
+
+    from feeluown.gui.uimain.lyric import LyricWindow
+    from feeluown.task import TaskManager
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--comments", action="store_true",
+                        help="show multiline lyrics and sample song comments")
+    parser.add_argument("--theme", choices=("auto", "light", "dark"), default="auto",
+                        help="choose the preview's application theme")
+    args = parser.parse_args(argv)
+    qapp = QApplication([])
+    qapp.setQuitOnLastWindowClosed(False)
+
+    async def main():
+        finished = asyncio.Event()
+        qapp.lastWindowClosed.connect(finished.set)
+        Signal.setup_aio_support()
+        app = create_mini_player_debug_app(theme=args.theme)
+        app.task_mgr = TaskManager()
+        window = LyricWindow(app)
+        QShortcut(QKeySequence.StandardKey.Quit, window).activated.connect(finished.set)
+        if args.comments:
+            window.set_display_mode("multiline")
+        window.move(320, 120)
+        window.show()
+        timer = start_mini_player_debug_updates(app, window)
+        if args.comments:
+            window.show_comments()
+        try:
+            await finished.wait()
+        finally:
+            timer.stop()
+            window.close()
+            Signal.teardown_aio_support()
+            pending = asyncio.all_tasks() - {asyncio.current_task()}
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+
+    with PatchedQEventLoop(qapp) as loop:
+        asyncio.set_event_loop(loop)
+        loop.run_until_complete(main())
+    asyncio.set_event_loop(None)

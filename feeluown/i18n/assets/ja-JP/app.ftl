@@ -10,6 +10,7 @@ playlist = プレイリスト
 recently-played = 最近再生
 unknown = 不明
 description = 説明
+description-empty = 説明はありません。
 
 -error = エラー
 -info = 情報
@@ -194,7 +195,14 @@ track-radio-mode-remove-latest = FM モードでは、現在の { -track } が�
 
 # feeluown.gui.components.playlist_btn
 # ----------------------------------------
+playlist-queue = キュー
+mcp-active = MCP クライアントがプレーヤーに接続中です
+mcp-recent = 過去 1 分以内に MCP クライアントからのアクセスがありました
+playlist-recent = 最近再生
+playlist-empty = キューは空です
+playlist-recent-empty = 再生履歴はありません
 playlist-show = 現在の { playlist } を表示
+playlist-hide = 再生リストを閉じる
 
 # feeluown.gui.components.search
 # ----------------------------------------
@@ -287,9 +295,8 @@ search-box-tooltip =
     文字を直接入力してフィルター、Enter で検索
     >>> プレフィックスで Python コードを実行
     “==> 失恋ソング | あいみょん” で直接 { -track } を再生
-    “=== 雨の日に聴きたい曲” で AI と対話
     # プレフィックスで表をフィルタリング
-    > プレフィックスで fuo コマンド実行（未実装、PR歓迎）
+search-box-ai-chat-hint = “=== 雨の日に聴きたい曲” で AI と対話
 search-box-ai-chat-unavailable = AI チャット機能は利用できません
 search-box-play-track = 再生を試みます：{ $song }
 search-box-play-track-ill-formed = 入力形式は “{ -track } タイトル | アーティスト” にしてください
@@ -347,27 +354,15 @@ album-filter-compilation-retrospective = コンピレーション/ベスト
 
 ## dateTime: [date, datetime]
 ## https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Intl/DateTimeFormat
-meta-created-at =
-    🕛 作成日時
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
-meta-updated-at =
-    🕛 更新日時
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
-meta-released-at =
-    🕛 リリース日時
-    <code style="font-size: medium">
-        { DATETIME($dateTime, year: "numeric", day: "numeric", month: "numeric") }
-    </code>
+meta-created-at = 作成日時 { DATETIME($dateTime) }
+meta-updated-at = 更新日時 { DATETIME($dateTime) }
+meta-released-at = リリース日時 { DATETIME($dateTime) }
 
 ## songsCount: [int] number of songs, -1 for unknown
 meta-amount-songs = { $songsCount ->
     [-1] 不明
     [0] 曲なし
-    *[other] <code style="font-size: medium">{ $songsCount }</code> 曲
+    *[other] { $songsCount } 曲
 }
 
 # feeluown.gui.widgets.volume_button
@@ -444,6 +439,29 @@ ai-radio-preview-loading = AI ラジオの曲を取得中...
 ai-radio-preview-failed = AI の曲推薦に失敗しました...
 fm-candidate-badge = 候補
 
+# feeluown.gui.components.curated_radio
+radio-program-title = ラジオ番組
+radio-program-remaining = 残り { $count } 曲
+radio-program-minutes = 約 { $minutes } 分
+radio-program-finite = 再生後に停止
+radio-program-last = 最後の曲 · 再生後に停止
+radio-program-ended = ラジオが終了しました
+radio-program-next = 次の曲　{ $title } · { $artist }
+radio-program-stop = ラジオを終了
+radio-card-title = デスクトップラジオカード
+radio-card-hide = 再生を続けてカードを隠す
+radio-card-live = 放送中
+radio-card-paused = 一時停止中
+radio-card-loading = 読み込み中
+radio-card-like = 好き
+radio-card-dislike = 聴きたくない
+radio-card-more = 似た曲をもっと
+radio-card-saved = 記録済み
+radio-card-like-hint = この番組で好きな曲に指定。もう一度押すと取り消せます
+radio-card-dislike-hint = 聴きたくない曲として記録してスキップ
+radio-card-more-hint = アシスタントが次に選曲を調整する際の参考にします。もう一度押すと取り消せます
+radio-card-next = このあと
+
 # feeluown.gui.uimain.player_bar
 # ----------------------------------------
 album-released-at = アルバム発売日：{ $released }
@@ -474,6 +492,19 @@ lyric-display-mode = 表示モード
 lyric-mode-classic = クラシック歌詞
 lyric-mode-mini = ミニ
 lyric-mode-multiline = 複数行の歌詞
+lyric-comments = 曲のコメント
+lyric-comments-show = コメントを表示
+comments-sort-hot = 人気順
+comments-sort-recommended = おすすめ
+comments-sort-latest = 新着順
+comments-refresh = 更新
+comments-close = コメントを閉じる
+comments-no-song = 曲を再生するとコメントを表示します。
+comments-unavailable = この音楽ソースはコメントに対応していません。
+comments-sort-unavailable = この音楽ソースは標準の人気コメントのみ提供します。
+comments-loading = コメントを読み込み中…
+comments-empty = コメントはまだありません。
+comments-load-failed = コメントを読み込めませんでした。更新して再試行してください。
 lyric-hide = デスクトップ歌詞を隠す
 lyric-background-color = 背景色
 lyric-text-color = 文字色
@@ -483,6 +514,19 @@ lyric-window-auto-resize = 自動リサイズ
 
 # feeluown.gui.uimain.nowplaying_overlay
 # ----------------------------------------
+nowplaying-title = 再生中
+nowplaying-back = ライブラリに戻る
+nowplaying-mini = ミニ表示に切り替え
+nowplaying-pin = 常に手前に表示
+nowplaying-more = その他の操作
+nowplaying-cover = ジャケット
+nowplaying-idle = 再生中の曲はありません
+nowplaying-larger = 歌詞を大きくする
+nowplaying-smaller = 歌詞を小さくする
+nowplaying-reset = 文字サイズを戻す
+nowplaying-watch = 動画モード
+nowplaying-follow = 再生位置に戻る
+nowplaying-seek = ダブルクリックでここから再生
 similar-tracks = 類似 { -track }
 track-hot-comments = ホットコメント
 movie-mode-exit = ビデオモードを終了
@@ -506,10 +550,11 @@ collections-header-tooltip =
 
     手動で .fuo を編集して { -track-collection } の内容を変更できますし、ドラッグ＆ドロップで { -track } を追加・削除できます。
 ai-configure-tooltip =
-    openai ライブラリをインストールし、以下を設定すれば AI アシスタントが使えます
-    config.OPENAI_API_KEY = sk-xxx
-    config.OPENAI_API_BASEURL = http://xxx
-    config.OPENAI_API_MODEL = モデル名
+    feeluown[ai] をインストールして以下の項目を設定してください
+    config.ENABLE_INTERNAL_AI_CLIENT = True
+    config.OPENAI_API_KEY = "sk-xxx"
+    config.OPENAI_API_BASEURL = "https://example.com/v1"
+    config.OPENAI_MODEL = "モデル名"
 
 collection-id = ID
 collection-title = タイトル
@@ -557,7 +602,8 @@ playlist-name = { -track-list } 名
 # ----------------------------------------
 track-lyrics = 歌詞
 track-start-play = 再生
-track-webpage-url-copy = ウェブページの URL をコピー
+track-webpage-url-copy = リンクをコピー
+similar-tracks-empty = 似ている曲がありません。
 track-belongs-album = 所属 { -album }
 release-date = 発売日
 track-genre = ジャンル
@@ -598,6 +644,10 @@ fold-collapse = 収縮
 fold-tooltip = { fold-expand }/{ fold-collapse }
 
 recommended-playlist = おすすめプレイリスト
+festival-auto = 祝日に季節の飾りを自動で表示
+festival-christmas = メリークリスマス
+festival-new-year = { $year } 年、あけましておめでとうございます
+festival-midnight = この曲の { $time } に、{ $year } 年が始まりました。
 recommended-daily-playlist = 今日のおすすめ
 recommended-feelin-lucky = おまかせ再生
 recommended-videos = ビデオを見る
@@ -692,6 +742,7 @@ tray-toggle-playpause = { $action ->
 tray-skip-track-next = 次の曲
 tray-skip-track-prev = 前の曲
 
+tray-show-mini = ミニプレーヤーを表示
 tray-desktop-lyrics = デスクトップ歌詞
 tray-quit-application = 終了
 

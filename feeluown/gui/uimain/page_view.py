@@ -35,7 +35,7 @@ class ScrollArea(BaseScrollAreaForNoScrollItemView, BgTransparentMixin):
         self.t = TableContainer(app, self)
         self.setWidget(self.t)
         #: widgets that may affect the itemview height
-        self._other_widgets = [self.t.meta_widget, self.t.toolbar]
+        self._other_widgets = [self.t.meta_widget, self.t.page_tabs]
         for w in self._other_widgets:
             w.installEventFilter(self)
 
@@ -62,15 +62,12 @@ class ScrollArea(BaseScrollAreaForNoScrollItemView, BgTransparentMixin):
 
     def fillable_bg_height(self):
         """Implement VFillableBg protocol"""
-        height = 0
-        table_container = self.t
-        if table_container.meta_widget.isVisible():
-            height += table_container.meta_widget.height()
-        extra = table_container.current_extra
+        height = self.t.page_tabs.contentsRect().height()
+        if self.t.meta_widget.isVisible():
+            height += self.t.meta_widget.height() + self.t.header_spacing
+        extra = self.t.current_extra
         if extra is not None and extra.isVisible():
             height += extra.height()
-        if table_container.toolbar.isVisible():
-            height += table_container.toolbar.height()
         return height
 
 
@@ -84,6 +81,9 @@ class RightPanel(QFrame):
         self._layout = QVBoxLayout(self)
         self._stacked_layout = QStackedLayout()
         self.scrollarea = ScrollArea(self._app, self)
+        scrollbar = self.scrollarea.verticalScrollBar()
+        assert scrollbar is not None
+        scrollbar.valueChanged.connect(lambda _: self.update())
         self.table_container = self.scrollarea.t
         self.bottom_panel = BottomPanel(app, self)
 
@@ -120,7 +120,9 @@ class RightPanel(QFrame):
 
         widget.installEventFilter(self)
         if isinstance(widget, QAbstractScrollArea):
-            widget.verticalScrollBar().installEventFilter(self)
+            scrollbar = widget.verticalScrollBar()
+            assert scrollbar is not None
+            scrollbar.installEventFilter(self)
 
         self._stacked_layout.addWidget(widget)
         self._stacked_layout.setCurrentWidget(widget)
@@ -160,6 +162,13 @@ class RightPanel(QFrame):
 
     def show_background_image(self, pixmap):
         self._pixmap = pixmap
+        box = self.bottom_panel.magicbox
+        if bool(box.property("onCover")) != (pixmap is not None):
+            box.setProperty("onCover", pixmap is not None)
+            style = box.style()
+            assert style is not None
+            style.unpolish(box)
+            style.polish(box)
         self._adjust_meta_widget_height()
         self.update()
 
@@ -183,7 +192,9 @@ class RightPanel(QFrame):
 
         widget = self._stacked_layout.currentWidget()
         if isinstance(widget, QAbstractScrollArea):
-            scrolled = widget.verticalScrollBar().value()
+            scrollbar = widget.verticalScrollBar()
+            assert scrollbar is not None
+            scrolled = scrollbar.value()
         else:
             scrolled = 0
         max_scroll_height = draw_height - self.bottom_panel.height()
@@ -304,7 +315,8 @@ class RightPanel(QFrame):
             # whole artist pixmap, as a result, the artist head will be cut,
             # which causes bad visual effect. So we render the top-center part
             # of the pixmap here.
-            y = (pixmap_size.height() - draw_height) // 3
+            crop = pixmap_size.height() - draw_height
+            y = crop * 2 // 7
             painter.translate(0, -y - scrolled)
             rect = QRect(0, y, draw_width, draw_height)
         painter.drawRect(rect)
@@ -316,7 +328,7 @@ class RightPanel(QFrame):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        if self._pixmap is not None and e.oldSize().width() != e.size().width():
+        if self._pixmap is not None:
             self._adjust_meta_widget_height()
 
     def _adjust_meta_widget_height(self):
@@ -328,9 +340,11 @@ class RightPanel(QFrame):
             height = (
                 self._background_image_height_hint()
                 - self.bottom_panel.height()
-                - self.table_container.toolbar.height()
+                - self.table_container.page_tabs.tabs.height()
+                - self.table_container.header_spacing
             )
-            self.table_container.meta_widget.setMinimumHeight(height)
+            self.table_container.meta_widget.setMinimumHeight(max(0, height))
 
     def _background_image_height_hint(self):
-        return self.width() * 5 // 9
+        # Reserve about 40% of a short window for the list, including its gap.
+        return min(self.width() * 5 // 9, round(self.height() * 0.60))

@@ -17,7 +17,9 @@ from PyQt6.QtGui import (
     QColor,
     QPalette,
     QBrush,
+    QFont,
     QFontMetrics,
+    QPen,
     QTextOption,
     QGuiApplication,
 )
@@ -175,7 +177,7 @@ class SongMiniCardListDelegate(QStyledItemDelegate):
         """
         super().__init__(parent=view)
 
-        self.view: ItemViewNoScrollMixin = view
+        self.view: SongMiniCardListView = view
         self.card_min_width = card_min_width
         self.card_height = card_height
         self.card_right_spacing = card_right_spacing
@@ -183,6 +185,7 @@ class SongMiniCardListDelegate(QStyledItemDelegate):
         self.card_top_padding = card_padding[1]
         self.card_bottom_padding = card_padding[3]
         self.card_left_padding = card_padding[0]
+        self.card_right_padding = card_padding[2]
         self.view.set_row_height(card_height + card_padding[1] + card_padding[3])
 
         self._device_pixel_ratio = QGuiApplication.instance().devicePixelRatio()
@@ -212,7 +215,7 @@ class SongMiniCardListDelegate(QStyledItemDelegate):
         card_right_spacing = self.card_right_spacing
         card_height = self.card_height
         card_left_padding = self.card_left_padding
-        border_radius = 8
+        border_radius = 4
 
         rect = option.rect
         # HACK(cosven): from the QFontMetrics doc, there is usually a small spacing
@@ -252,24 +255,18 @@ class SongMiniCardListDelegate(QStyledItemDelegate):
         with painter_save(painter):
             painter.translate(rect.x() + card_left_padding, rect.y() + card_top_padding)
 
-            if selected:
-                text_color = option.palette.color(QPalette.ColorRole.Text)
-                non_text_color = QColor(text_color)
-                non_text_color.setAlpha(140)
-            else:
-                text_color = option.palette.color(QPalette.ColorRole.Text)
-                if text_color.lightness() > 150:
-                    non_text_color = text_color.darker(140)
-                else:
-                    non_text_color = text_color.lighter(150)
-                non_text_color.setAlpha(100)
+            text_color = option.palette.color(QPalette.ColorRole.Text)
+            non_text_color = QColor(text_color)
+            non_text_color.setAlpha(160)
+            border = QColor(text_color)
+            border.setAlpha(35)
 
             # Draw image.
             with painter_save(painter):
                 painter.translate(0, img_padding)
                 self.paint_pixmap(
                     painter,
-                    non_text_color,
+                    border,
                     obj,
                     cover_width,
                     cover_height,
@@ -278,15 +275,13 @@ class SongMiniCardListDelegate(QStyledItemDelegate):
 
             # Draw text.
             with painter_save(painter):
-                text_width = (
-                    rect.width() -
-                    cover_width -
-                    card_left_padding * 2 -
-                    card_right_spacing
-                )
-                painter.translate(cover_width + card_left_padding, 0)
+                text_x = cover_width + 10
+                text_width = bg_rect.width() - text_x - self.card_right_padding
+                painter.translate(text_x, 0)
                 title = index.data(Qt.ItemDataRole.DisplayRole)
-                subtitle = f"{song.artists_name_display} • {song.album_name_display}"
+                subtitle = " · ".join(
+                    filter(None, (song.artists_name_display, song.album_name_display))
+                )
                 # Note this is not a bool object.
                 is_enabled = option.state & QStyle.StateFlag.State_Enabled
                 self.paint_text(
@@ -298,6 +293,7 @@ class SongMiniCardListDelegate(QStyledItemDelegate):
                     non_text_color,
                     text_width,
                     card_height,
+                    song == self.view.playing_song,
                 )
 
     def paint_text(
@@ -310,6 +306,7 @@ class SongMiniCardListDelegate(QStyledItemDelegate):
         non_text_color,
         text_width,
         text_height,
+        playing=False,
     ):
         each_height = text_height // 2
         text_option = QTextOption()
@@ -318,29 +315,39 @@ class SongMiniCardListDelegate(QStyledItemDelegate):
         )
 
         # Draw title.
-        title_rect = QRectF(0, 0, text_width, each_height)
-        fm = QFontMetrics(painter.font())
+        title_color = self.view.playing_color if playing else text_color
+        if playing:
+            pen = QPen(title_color, 1.8)
+            pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+            painter.setPen(pen)
+            center = each_height // 2
+            for x, half in ((2, 2), (5, 5), (8, 3), (11, 1)):
+                painter.drawLine(x, center - half, x, center + half)
+        offset = 18 if playing else 0
+        title_rect = QRectF(offset, 0, max(0, text_width - offset), each_height)
+        font = painter.font()
+        title_font = QFont(font)
+        title_font.setWeight(QFont.Weight.Medium)
+        painter.setFont(title_font)
+        fm = QFontMetrics(title_font)
         if is_enabled:
-            painter.setPen(text_color)
+            painter.setPen(title_color)
         else:
             painter.setPen(non_text_color)
         elided_title = fm.elidedText(
-            title, Qt.TextElideMode.ElideRight, int(text_width)
+            title, Qt.TextElideMode.ElideRight, int(title_rect.width())
         )
         painter.drawText(title_rect, elided_title, text_option)
 
         # Draw subtitle.
         painter.translate(0, each_height)
         subtitle_rect = QRectF(0, 0, text_width, each_height)
-        elided_title = fm.elidedText(
-            subtitle, Qt.TextElideMode.ElideRight, int(text_width)
-        )
-        font = painter.font()
-        resize_font(font, -1)
+        resize_font(font, -2 if font.pixelSize() >= 14 else -1)
         painter.setFont(font)
         fm = QFontMetrics(font)
         painter.setPen(non_text_color)
-        painter.drawText(subtitle_rect, elided_title, text_option)
+        elided = fm.elidedText(subtitle, Qt.TextElideMode.ElideRight, int(text_width))
+        painter.drawText(subtitle_rect, elided, text_option)
 
     def paint_pixmap(
         self, painter, border_color, decoration, width, height, border_radius
@@ -382,6 +389,8 @@ class SongMiniCardListView(ItemViewNoScrollMixin, QListView):
 
     def __init__(self, parent=None, **kwargs):
         super().__init__(parent=parent, **kwargs)
+        self.playing_song = None
+        self.playing_color = QColor()
 
         self.setSelectionMode(QListView.SelectionMode.ContiguousSelection)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
@@ -394,6 +403,13 @@ class SongMiniCardListView(ItemViewNoScrollMixin, QListView):
         self.initialize()
 
         self.activated.connect(self._on_activated)
+
+    def set_playing_song(self, song, color):
+        self.playing_song = song
+        self.playing_color = color
+        viewport = self.viewport()
+        assert viewport is not None
+        viewport.update()
 
     def _on_activated(self, index):
         self.play_song_needed.emit(index.data(Qt.ItemDataRole.UserRole)[0])

@@ -1,6 +1,6 @@
 import os
 import sys
-import ctypes
+import ctypes.util
 from PyInstaller.utils.hooks import collect_data_files, collect_entry_point
 
 
@@ -36,9 +36,20 @@ for pkg in hiddenimports:
 
 
 # Collect mpv dynamic-link library.
+# Windows x64 bundles historically ship mpv-1.dll, while current
+# official mpv-player/mpv ARM64 builds only provide libmpv-2.dll.
 if os.name == 'nt':
-    mpv_dylib = 'mpv-1.dll'
+    mpv_dylib_candidates = ('mpv-1.dll', 'libmpv-2.dll', 'mpv-2.dll')
 else:
-    mpv_dylib = 'mpv'
-mpv_dylib_path = ctypes.util.find_library(mpv_dylib)
+    mpv_dylib_candidates = ('mpv',)
+mpv_dylib_path = None
+for _candidate in mpv_dylib_candidates:
+    mpv_dylib_path = ctypes.util.find_library(_candidate)
+    if mpv_dylib_path is not None:
+        break
+if mpv_dylib_path is None:
+    raise SystemExit(
+        f"Cannot find mpv library {mpv_dylib_candidates!r}. "
+        "Put mpv-1.dll or libmpv-2.dll on PATH (or set MPV_DYLIB_PATH) before bundling."
+    )
 binaries = [(mpv_dylib_path, '.'), ]

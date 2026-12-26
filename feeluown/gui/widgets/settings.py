@@ -163,14 +163,17 @@ class SettingsDialog(QDialog):
         self._layout = QVBoxLayout(self)
         self._layout.addWidget(MidHeader(t("search-providers")))
         self._layout.addWidget(toolbar)
-        self._layout.addWidget(MidHeader(t("ai-radio-prompt")))
-        self._layout.addWidget(AISettings(self._app))
+        if self._app.config.ENABLE_INTERNAL_AI_CLIENT:
+            self._layout.addWidget(MidHeader(t("ai-radio-prompt")))
+            self._layout.addWidget(AISettings(self._app))
         self._layout.addWidget(MidHeader(t("network")))
         network_settings = NetworkSettings()
         self.network_status_button = network_settings.network_status_button
         self._layout.addWidget(network_settings)
         self._layout.addWidget(MidHeader(t("player")))
         self._layout.addWidget(PlayerSettings(self._app))
+        self.festival_checkbox = QCheckBox(t("festival-auto"))
+        self._layout.addWidget(self.festival_checkbox)
         self._layout.addStretch(0)
 
     def update_source_in(self, source_in):

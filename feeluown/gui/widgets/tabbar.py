@@ -1,18 +1,17 @@
 from enum import Enum
 
-from PyQt6.QtCore import pyqtSignal, QSize
+from PyQt6.QtCore import pyqtSignal, QSize, Qt, QSignalBlocker
 from PyQt6.QtWidgets import (
+    QApplication,
     QTabBar,
     QWidget,
     QRadioButton,
     QHBoxLayout,
-    QStyle,
-    QProxyStyle,
+    QSizePolicy,
 )
-from PyQt6.QtGui import QPalette
+from PyQt6.QtGui import QFont, QFontMetrics, QPainter, QPalette
 
 from feeluown.i18n import t
-from feeluown.gui.helpers import resize_font
 
 
 def mode(func):
@@ -41,55 +40,112 @@ class Tab(Enum):
     contributed = 16
 
 
-class TabBarStyle(QProxyStyle):
-    def drawControl(self, element, option, painter, widget):
-        if element == QStyle.ControlElement.CE_TabBarTabShape:
-            # https://code.woboq.org/qt5/qtbase/src/plugins/styles/mac/qmacstyle_mac.mm.html#613
-            # On macOS, there will be seperate line between tabs, which looks bad.
-            # So we paint the tab shape by ourselves.
-            painter.save()
-            rect = option.rect
-            is_selected = option.state & QStyle.StateFlag.State_Selected
-            color = widget.palette().color(QPalette.ColorRole.Base)
-            if is_selected:
-                color.setAlpha(160)
-                painter.fillRect(rect, color)
-            else:
-                color.setAlpha(80)
-                painter.fillRect(rect, color)
-            painter.restore()
-        elif element == QStyle.ControlElement.CE_TabBarTabLabel:
-            # HELP: Changing font size in QTabBar does not work, so we
-            # resize font size here.
-            painter.save()
-            font = painter.font()
-            resize_font(font, 2)
-            font.setBold(True)
-            painter.setFont(font)
-            super().drawControl(element, option, painter, widget)
-            painter.restore()
-        else:
-            super().drawControl(element, option, painter, widget)
-
-
 class TabBar(QTabBar):
+    """Text tabs with stable label widths and Qt's native overflow controls."""
+
+    HEIGHT = 44
+    GAP = 26
+
     def __init__(self, parent=None):
-        super().__init__(parent=parent)
-
-        self._height = 32
-        self.setFixedHeight(self._height)
-
-        self.setDocumentMode(True)
+        super().__init__(parent)
+        self.setFixedHeight(self.HEIGHT)
+        self.setExpanding(False)
         self.setDrawBase(False)
-        # HELP(cosven): It seems that the widget size policy is changed
-        # if setStyle is called. See tabSizeHint comment for more info.
-        self.setStyle(TabBarStyle())
+        self.setElideMode(Qt.TextElideMode.ElideNone)
+        self.setUsesScrollButtons(True)
+        self.setMouseTracking(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
+        self._hovered = -1
+
+    def set_tabs(self, labels, current=0):
+        with QSignalBlocker(self):
+            while self.count():
+                self.removeTab(self.count() - 1)
+            for label in labels:
+                self.addTab(label)
+            self.setCurrentIndex(current)
+        self._hovered = -1
+
+    def _font(self, selected):
+        font = self.font()
+        font.setPixelSize(15)
+        font.setWeight(QFont.Weight.DemiBold if selected else QFont.Weight.Normal)
+        return font
 
     def tabSizeHint(self, index):
-        # NOTE(cosven): On macOS, the width of default sizeHint is too large.
-        # We set the width to 0 and the widget can calculate a proper width
-        # for it. I don't know if this works well on other platforms.
-        return QSize(0, self._height)
+        width = max(
+            QFontMetrics(self._font(selected)).horizontalAdvance(self.tabText(index))
+            for selected in (False, True)
+        )
+        return QSize(width + self.GAP, self.HEIGHT)
+
+    def mouseMoveEvent(self, event):
+        self._hovered = self.tabAt(event.pos())
+        self.update()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = -1
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        color = self.palette().color(QPalette.ColorRole.WindowText)
+        for index in range(self.count()):
+            rect = self.tabRect(index).adjusted(0, 0, -self.GAP, 0)
+            selected = index == self.currentIndex()
+            painter.setFont(self._font(selected))
+            painter.setPen(color)
+            painter.setOpacity(
+                1 if selected else 0.82 if index == self._hovered else 0.65
+            )
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, self.tabText(index))
+            if selected:
+                painter.fillRect(rect.left(), self.height() - 2, rect.width(), 2, color)
+
+
+class PageTabRow(QWidget):
+    """Page navigation with an optional group of actions at the trailing edge."""
+
+    def __init__(self, actions=None, parent=None):
+        super().__init__(parent)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self._pinned = False
+        self.tabs = TabBar(self)
+        self.tabs.hide()
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(8)
+        layout.addWidget(self.tabs, 1, Qt.AlignmentFlag.AlignLeft)
+        if actions is not None:
+            layout.addWidget(actions)
+
+    def set_tabs(self, labels, current=0):
+        self.tabs.set_tabs(labels, current)
+        self.tabs.setVisible(len(labels) > 1)
+        self.update()
+
+    def set_pinned(self, pinned):
+        if self._pinned != pinned:
+            self._pinned = pinned
+            self.update()
+
+    def paintEvent(self, event):
+        if not self.tabs.isHidden():
+            painter = QPainter(self)
+            if self._pinned:
+                # The scroll area may set an explicitly transparent Base on Linux.
+                painter.fillRect(self.rect(), QApplication.palette().base())
+            painter.setOpacity(0.11)
+            painter.fillRect(
+                0,
+                self.contentsRect().bottom(),
+                self.width(),
+                1,
+                self.palette().windowText(),
+            )
 
 
 class TableTabBarV2(QWidget):

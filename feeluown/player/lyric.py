@@ -1,6 +1,8 @@
 from __future__ import annotations
 import re
 import logging
+from asyncio import Future
+from bisect import bisect_right
 from typing import Dict, Optional, TYPE_CHECKING
 from collections import namedtuple, OrderedDict
 
@@ -29,20 +31,10 @@ def find_previous(element, list_):
     >>> find_previous(3, [1, 2])
     (2, 1)
     """
-    length = len(list_)
-    for index, current in enumerate(list_):
-        # current is the last element
-        if length - 1 == index:
-            return current, index
-
-        # current is the first element
-        if index == 0:
-            if element < current:
-                return None, None
-
-        if current <= element < list_[index+1]:
-            return current, index
-    return None, None
+    index = bisect_right(list_, element) - 1
+    if index < 0:
+        return None, None
+    return list_[index], index
 
 
 def parse_lyric_text(content: str) -> Dict[int, str]:
@@ -98,13 +90,17 @@ class Lyric:
     def __init__(self, pos_s_map: OrderedDict):
         self._pos_s_map = pos_s_map
         self._pos_list = list(self._pos_s_map.keys())
-        self._pos = 0
         self._index: Optional[int] = None
         self._current_s = ''
 
     @property
     def lines(self):
         return list(self._pos_s_map.values())
+
+    @property
+    def timestamps(self) -> list[int]:
+        """Line timestamps in milliseconds, aligned with :attr:`lines`."""
+        return list(self._pos_list)
 
     @classmethod
     def from_content(cls, content):
@@ -120,9 +116,8 @@ class Lyric:
 
     def update_position(self, pos):
         pos, index = find_previous(pos*1000 + 300, self._pos_list)
-        if pos is not None and pos != self._pos:
-            self._current_s = self._pos_s_map[pos]
-            self._pos = pos
+        if index != self._index:
+            self._current_s = self._pos_s_map[pos] if pos is not None else ''
             self._index = index
             return self._current_s, True
         return self._current_s, False
@@ -155,6 +150,7 @@ class LiveLyric:
         """
         self._app = app
 
+        self._fetch_task: Future | None = None
         self._lyric: Optional[Lyric] = None
         self._trans_lyric: Optional[Lyric] = None
         self.lyrics_changed = Signal()  # (lyric, trans_lyric, ...)
@@ -208,22 +204,34 @@ class LiveLyric:
             self.current_line = line
 
     def on_song_changed(self, song):
-        if song is None:
+        # A line from the previous song must never seek in the new one.
+        if self._fetch_task is not None:
+            self._fetch_task.cancel()
+            self._fetch_task = None
+        if self._lyric is not None or song is None:
             self.set_lyric(None)
+        if song is None:
             return
 
         def cb(future):
+            if future.cancelled():
+                return
             try:
                 lyric = future.result()
-            except:  # noqa
+            except Exception:
                 logger.exception('get lyric failed')
                 lyric = None
-            self.set_lyric(lyric)
+            # A completed future may have been superseded before its callback ran.
+            if self._fetch_task is future:
+                self._fetch_task = None
+                self.set_lyric(lyric)
 
         future = run_fn(self._app.library.song_get_lyric, song)
+        self._fetch_task = future
         future.add_done_callback(cb)
 
     def set_lyric(self, model: Optional[LyricModel]):
+        self._current_line = Line('', '', False)
         if model is not None and model.content:
             self._lyric = Lyric.from_content(model.content)
             self._trans_lyric = Lyric.from_content(model.trans_content) \

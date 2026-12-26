@@ -72,6 +72,27 @@ UI 设计
     print(app.ui)
     EOF
 
+节日模式预览
+~~~~~~~~~~~~
+
+本地时间 12 月 25 日和 1 月 1 日自动开启，可在播放器设置中关闭。
+主窗口当天首次在前台显示时播放一次动画，跨过零点时已在前台也算。
+收在托盘、最小化或在后台时，等窗口回到前台再播放。
+只有在元旦零点正在播放的曲目才会在进度条上留下跨年位置，切歌后消失。
+
+用 ``FEELUOWN_FESTIVAL=christmas uv run --no-sync fuo`` 预览圣诞节，
+改为 ``new-year`` 预览元旦，``off`` 预览平日。手动预览不消耗当天的动画。
+启动时未加 ``-ns``，可直接切换测试实例的效果，无需重启或修改系统日期::
+
+    uv run --no-sync fuo exec 'app.ui.preview_festival("christmas")'
+    uv run --no-sync fuo exec 'app.ui.preview_festival("new-year")'
+    uv run --no-sync fuo exec 'app.ui.preview_festival("off")'
+    uv run --no-sync fuo exec 'app.ui.preview_festival()'  # 恢复按日期判断
+
+切换深浅主题，检查侧栏主页图标、收藏集、首页首个推荐栏和播放栏。
+在主窗口和小窗中检查三键悬停配色和进度条拖动。
+无曲目时黑胶为彩色，切歌等待封面时为单色。
+
 
 工程经验
 --------

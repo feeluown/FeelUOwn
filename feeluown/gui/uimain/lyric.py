@@ -1,6 +1,6 @@
 import sys
 
-from PyQt6.QtCore import QEvent, Qt, QRectF, QRect, QSize
+from PyQt6.QtCore import QEvent, Qt, QRectF, QRect, QSize, QPoint
 from PyQt6.QtGui import (
     QPalette,
     QColor,
@@ -111,6 +111,7 @@ class LyricWindow(QWidget):
         self._mini_container = None
         self._multiline_view = None
         self._multiline_container = None
+        self._comments_window = None
 
         if IS_MACOS:
             # On macOS, Qt.Tooltip widget can't accept focus and it will hide
@@ -232,6 +233,34 @@ class LyricWindow(QWidget):
             self._mini_container.setFixedSize(self.island.size())
             self.setFixedSize(self.island.size())
 
+    def show_comments(self):
+        if self._comments_window is None:
+            from feeluown.gui.components.song_comments import SongCommentsWindow
+
+            self._comments_window = SongCommentsWindow(self._app, parent=self)
+            self._comments_window.resize(max(360, self.width()), 360)
+        window = self._comments_window
+        if not window.isVisible():
+            window.show()
+            position = self.frameGeometry().bottomLeft() + QPoint(0, 8)
+            available = self.screen().availableGeometry()
+            frame = window.frameGeometry()
+            position.setX(max(available.left(), min(
+                position.x(), available.right() - frame.width() + 1,
+            )))
+            position.setY(max(available.top(), min(
+                position.y(), available.bottom() - frame.height() + 1,
+            )))
+            window.move(position)
+        window.raise_()
+        window.activateWindow()
+
+    def _set_comments_visible(self, visible):
+        if visible:
+            self.show_comments()
+        else:
+            self._comments_window.hide()
+
     def _create_context_menu(self):
         menu = QMenu(self)
         modes = menu.addMenu(t("lyric-display-mode"))
@@ -246,6 +275,12 @@ class LyricWindow(QWidget):
             action.triggered.connect(
                 lambda checked, mode=mode: self.set_display_mode(mode)
             )
+        show_comments = menu.addAction(t("lyric-comments-show"))
+        show_comments.setCheckable(True)
+        show_comments.setChecked(
+            self._comments_window is not None and self._comments_window.isVisible()
+        )
+        show_comments.toggled.connect(self._set_comments_visible)
         menu.addSeparator()
         if self.display_mode == "classic":
             self._inner.add_settings_actions(menu)
@@ -313,6 +348,8 @@ class LyricWindow(QWidget):
     def hideEvent(self, event):
         self._old_pos = None
         self._using_system_move = False
+        if self._comments_window is not None:
+            self._comments_window.hide()
         super().hideEvent(event)
 
     def mousePressEvent(self, e):
@@ -676,15 +713,6 @@ class InnerLyricWindow(QWidget):
 
 
 if __name__ == "__main__":
-    from feeluown.gui.debug import (
-        create_mini_player_debug_app,
-        simple_qapp,
-        start_mini_player_debug_updates,
-    )
+    from feeluown.gui.debug import run_lyric_debug
 
-    with simple_qapp():
-        app = create_mini_player_debug_app()
-        window = LyricWindow(app)
-        window.show()
-        window.move(320, 160)
-        start_mini_player_debug_updates(app, window)
+    run_lyric_debug()

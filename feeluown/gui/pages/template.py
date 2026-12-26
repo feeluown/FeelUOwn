@@ -15,12 +15,15 @@ async def render_error_message(app: "GuiApp", msg: str):
     app.ui.page_view.set_body(label)
 
 
-async def render_scroll_area_view(req, view_cls):
-    app: "GuiApp" = req.ctx["app"]
-    view = view_cls(app)
-    # Keep page rendering behavior consistent across pages that need a
-    # scrollable body with custom widgets.
+def mount_scroll_area_view(app: "GuiApp", view):
     scroll_area = ScrollArea()
     scroll_area.setWidget(view)
     app.ui.right_panel.set_body(scroll_area)
+    return scroll_area
+
+
+async def render_scroll_area_view(req, view_cls):
+    app: "GuiApp" = req.ctx["app"]
+    view = view_cls(app)
+    mount_scroll_area_view(app, view)
     await view.render()

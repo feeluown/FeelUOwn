@@ -38,7 +38,9 @@ class PlaylistsModel(TextlistModel):
             _playlists = playlist
         else:
             _playlists = [playlist]
-        end = start + len(_playlists)
+        if not _playlists:
+            return
+        end = start + len(_playlists) - 1
         self.beginInsertRows(QModelIndex(), start, end)
         playlists.extend(_playlists)
         self.endInsertRows()
@@ -46,7 +48,7 @@ class PlaylistsModel(TextlistModel):
     def remove(self, playlist):
         for i, playlist_ in enumerate(self._playlists):
             if playlist_ == playlist:
-                self.beginRemoveRows(QModelIndex(), i, i + 1)
+                self.beginRemoveRows(QModelIndex(), i, i)
                 self._playlists.remove(playlist)
                 self.endRemoveRows()
                 break
@@ -54,14 +56,15 @@ class PlaylistsModel(TextlistModel):
         for i, playlist_ in enumerate(self._fav_playlists):
             if playlist_ == playlist:
                 start = i + len(self._playlists)
-                end = start + 1
-                self.beginRemoveRows(QModelIndex(), start, end)
+                self.beginRemoveRows(QModelIndex(), start, start)
                 self._fav_playlists.remove(playlist)
                 self.endRemoveRows()
                 break
 
     def clear(self):
         total_length = len(self.items)
+        if total_length == 0:
+            return
         self.beginRemoveRows(QModelIndex(), 0, total_length - 1)
         self._playlists = []
         self._fav_playlists = []
@@ -76,14 +79,13 @@ class PlaylistsModel(TextlistModel):
         return flags
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return super().data(index, role)
         row = index.row()
-        playlist = self.items[row]
-        if role == Qt.ItemDataRole.DisplayRole:
-            if row < len(self._playlists):
-                flag = "♬ "
-            else:
-                flag = "★ "
-            return flag + playlist.name
+        if role == self.IconRole:
+            return "songlist" if row < len(self._playlists) else "star"
+        if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.ToolTipRole):
+            return self.items[row].name
         return super().data(index, role)
 
 
@@ -125,7 +127,7 @@ class PlaylistsView(TextlistView):
         song = mimedata.model
         index = self.indexAt(e.position().toPoint())
         playlist = index.data(Qt.ItemDataRole.UserRole)
-        self._results[index.row] = (index, None)
+        self._results[index.row()] = (index, None)
         self.viewport().update()
 
         async def do():
@@ -143,7 +145,7 @@ class PlaylistsView(TextlistView):
             app.show_msg(
                 t("playlist-add-track", status="succ" if is_success else "fail")
             )
-            self._results[index.row] = (index, is_success)
+            self._results[index.row()] = (index, is_success)
             self.viewport().update()
             self._result_timer.start(2000)
 

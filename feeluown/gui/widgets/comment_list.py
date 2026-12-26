@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from PyQt6.QtCore import QAbstractListModel, QModelIndex, Qt, QSize, QPoint, QRect
-from PyQt6.QtGui import QPalette, QPen, QFontMetrics
+from PyQt6.QtGui import QPalette, QFontMetrics
 from PyQt6.QtWidgets import QStyledItemDelegate, QListView, QSizePolicy, QFrame, QWidget
 
 from feeluown.gui.consts import ScrollBarWidth
@@ -37,16 +37,20 @@ class CommentListModel(QAbstractListModel):
 
 
 class CommentListDelegate(QStyledItemDelegate):
-    def __init__(self, parent: QWidget, quoted_bg_color_role=QPalette.ColorRole.Window):
+    def __init__(
+        self,
+        parent: QWidget,
+        quoted_bg_color_role=QPalette.ColorRole.Window,
+        vertical_margin=10,
+    ):
         super().__init__(parent=parent)
 
         # macOS scrollbar may overlap with the content.
         # So set the margin_h_right to `ScrollBarWidth * 2`.
         self._margin_h_left, self._margin_h_right = 0, ScrollBarWidth * 2
-        self._margin_v = 10
+        self._margin_v = vertical_margin
         self._name_content_margin = 5
         self._quoted_bg_color_role = quoted_bg_color_role
-        self._name_height = QFontMetrics(parent.font()).height()
         self._parent_comment_paddings = Paddings(8, 3, 8, 3)
         self._parent_comment_margins = Margins(20, 5, 10, 5)
 
@@ -73,38 +77,37 @@ class CommentListDelegate(QStyledItemDelegate):
             )
         )
 
-        # draw comment author name
+        # Reserve space for the like count before eliding long author names.
         painter.save()
-        font = option.font
-        font.setBold(True)
-        painter.setFont(font)
-        name_rect = QRect(0, 0, body_width, self._name_height)
-        painter.drawText(name_rect, Qt.AlignmentFlag.AlignLeft, comment.user.name)
-        painter.restore()
-
-        # draw comment other metadata
-        painter.save()
-        metadata_rect = QRect(0, 0, body_width, self._name_height)
-        text_list = []
-        if comment.time:
-            dt = datetime.fromtimestamp(comment.time)
-            text_list.append(dt.strftime("%Y-%m-%d %H:%M"))
+        details = option.palette.color(QPalette.ColorRole.Text)
+        details.setAlpha(155)
+        painter.setPen(details)
+        header = QRect(0, 0, body_width, fm.height())
         if comment.liked_count != -1:
-            liked_count_text = human_readable_number(comment.liked_count)
-            text_list.append(f"♥ {liked_count_text}")
-        text = "  |  ".join(text_list)
-        text_color = option.palette.color(QPalette.ColorRole.Text)
-        text_color.setAlpha(100)
-        pen = QPen()
-        pen.setColor(text_color)
-        painter.setPen(pen)
-        if text:
-            painter.drawText(metadata_rect, Qt.AlignmentFlag.AlignRight, text)
+            likes = f"♡  {human_readable_number(comment.liked_count)}"
+            painter.drawText(header, Qt.AlignmentFlag.AlignRight, likes)
+            header.setRight(header.right() - fm.horizontalAdvance(likes) - 12)
+        font = painter.font()
+        font.setBold(True)
+        bold = QFontMetrics(font)
+        name = bold.elidedText(
+            comment.user.name, Qt.TextElideMode.ElideRight, header.width()
+        )
+        if comment.time:
+            date = datetime.fromtimestamp(comment.time).strftime("%Y-%m-%d %H:%M")
+            left = bold.horizontalAdvance(name) + 12
+            if left + fm.horizontalAdvance(date) <= header.width():
+                painter.drawText(
+                    header.adjusted(left, 0, 0, 0), Qt.AlignmentFlag.AlignLeft, date
+                )
+        painter.setPen(option.palette.color(QPalette.ColorRole.Text))
+        painter.setFont(font)
+        painter.drawText(header, Qt.AlignmentFlag.AlignLeft, name)
         painter.restore()
 
         # draw comment content
         painter.save()
-        name_height = self._name_height + self._name_content_margin
+        name_height = fm.height() + self._name_content_margin
         painter.translate(QPoint(0, name_height))
         content_height = self._get_text_height(fm, body_width, comment.content)
         content_rect = QRect(0, 0, body_width, content_height)
@@ -134,19 +137,9 @@ class CommentListDelegate(QStyledItemDelegate):
 
         painter.restore()
 
-        # draw a dotted line under each row
-        painter.save()
-        painter.translate(QPoint(0, body_height + self._margin_v))
-        text_color = option.palette.color(QPalette.ColorRole.Text)
-        if text_color.lightness() > 150:
-            non_text_color = text_color.darker(140)
-        else:
-            non_text_color = text_color.lighter(150)
-        non_text_color.setAlpha(30)
-        painter.setPen(QPen(non_text_color, 1, Qt.PenStyle.DotLine))
-        painter.drawLine(QPoint(0, 0), QPoint(body_width, 0))
-        painter.restore()
-
+        divider = option.palette.color(QPalette.ColorRole.Text)
+        divider.setAlpha(20)
+        painter.fillRect(0, body_height + self._margin_v - 1, body_width, 1, divider)
         painter.restore()
 
     def sizeHint(self, option, index):
@@ -158,7 +151,7 @@ class CommentListDelegate(QStyledItemDelegate):
         content_height = self._get_text_height(fm, content_width, comment.content)
         height = (
             content_height
-            + self._name_height
+            + fm.height()
             + self._name_content_margin
             + self._margin_v * 2
         )

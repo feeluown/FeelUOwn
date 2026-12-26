@@ -21,6 +21,8 @@ def test_browser_basic(app_mock, mocker, album):
     assert browser.can_back
     browser.back()
     assert browser.current_page == '/search'
+    app_mock.ui.sidebar.sync_active_page.assert_called_with('/search')
 
     browser.forward()
     assert browser.current_page.startswith('/models/')
+    app_mock.ui.sidebar.sync_active_page.assert_called_with(browser.current_page)

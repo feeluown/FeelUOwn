@@ -5,6 +5,7 @@ from feeluown.excs import NoUserLoggedIn
 from feeluown.utils.dispatch import Signal
 from .models import (
     BriefCommentModel,
+    CommentModel,
     SongModel,
     VideoModel,
     AlbumModel,
@@ -19,6 +20,7 @@ from .models import (
     BriefPlaylistModel,
 )
 from .collection import Collection
+from .comment import CommentSort
 
 from .flags import Flags as PF
 
@@ -118,6 +120,24 @@ class SupportsSongMultiQuality(Protocol):
 @runtime_checkable
 class SupportsSongHotComments(Protocol):
     def song_list_hot_comments(self, song: BriefSongModel) -> List[BriefCommentModel]:
+        raise NotImplementedError
+
+
+@runtime_checkable
+class SupportsSongComments(Protocol):
+    def song_list_comments(
+        self, song: BriefSongModel, *, sort: CommentSort = CommentSort.hot,
+        limit: int = 10,
+    ) -> List[CommentModel]:
+        """List at most ``limit`` comments in the requested provider ranking.
+
+        Implementations support all :class:`CommentSort` values. ``hot`` uses
+        the service's hottest ranking, not a local sort of a sampled page;
+        ``recommended`` preserves its curated order; ``latest`` returns newest
+        comments first. ``limit`` is a positive integer.
+
+        This optional protocol leaves ``SupportsSongHotComments`` unchanged.
+        """
         raise NotImplementedError
 
 

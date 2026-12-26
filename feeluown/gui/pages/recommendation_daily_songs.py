@@ -17,7 +17,8 @@ async def render(req, **_):
     app: "GuiApp" = req.ctx["app"]
     pvd_ui = app.current_pvd_ui_mgr.get()
     if pvd_ui is None:
-        return await render_error_message(app, t("provider-unknown-cannot-view"))
+        await render_error_message(app, t("provider-unknown-cannot-view"))
+        return
 
     provider = pvd_ui.provider
 

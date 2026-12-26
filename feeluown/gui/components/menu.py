@@ -36,7 +36,7 @@ class SongMenuInitializer:
         self._fetching_mv = False
         self._fetching_user_playlists = False
 
-    def apply(self, menu):
+    def apply(self, menu, *, include_mv=True):
         app = self._app
         song = self._song
 
@@ -69,8 +69,9 @@ class SongMenuInitializer:
         )
         artist_menu = menu.addMenu(t("track-show-artist"))
         artist_menu.menuAction().setData({"artists": None, "song": song})
-        mv_menu = menu.addMenu(MV_BTN_TEXT)
-        mv_menu.menuAction().setData({"mvs": None, "song": song})
+        if include_mv:
+            mv_menu = menu.addMenu(MV_BTN_TEXT)
+            mv_menu.menuAction().setData({"mvs": None, "song": song})
 
         menu.addAction(t("track-show-album")).triggered.connect(
             lambda: run_afn(goto_song_album, song)
