@@ -3,7 +3,9 @@ import asyncio
 import logging
 import os
 import signal
+import socket
 import sys
+import time
 import warnings
 
 from feeluown.app import AppMode, create_app, create_config
@@ -43,8 +45,6 @@ def before_start_app(args):
     """
     Prepare things that app depends on and initialize things which don't depend on app.
     """
-    import time
-
     bench = os.getenv('FUO_BENCH', '').strip().lower() in ('1', 'true', 'yes')
     t0 = time.perf_counter() if bench else 0
 
@@ -200,6 +200,36 @@ async def start_app(args, config, sentinal=None):
     Signal.teardown_aio_support()
 
 
+def _activate_existing_gui(port):
+    """Allow one second for the entire local RPC v2 exchange."""
+    deadline = time.monotonic() + 1
+
+    def remaining():
+        timeout = deadline - time.monotonic()
+        if timeout <= 0:
+            raise TimeoutError
+        return timeout
+
+    def expect(sock, frame):
+        while frame:
+            sock.settimeout(remaining())
+            chunk = sock.recv(len(frame))
+            if not chunk or not frame.startswith(chunk):
+                return False
+            frame = frame[len(chunk):]
+        return True
+
+    try:
+        with socket.create_connection(('127.0.0.1', port), timeout=remaining()) as sock:
+            if not expect(sock, b'OK rpc 2.0\r\n'):
+                return False
+            sock.settimeout(remaining())
+            sock.sendall(b'activate\r\n')
+            return expect(sock, b'ACK OK 9\r\nactivated\r\n')
+    except OSError:
+        return False
+
+
 def precheck(args, config):
     # Check if there will be any errors that cause start failure.
     # If there is an error, err_msg will not be empty.
@@ -221,11 +251,15 @@ def precheck(args, config):
     if AppMode.server in AppMode(config.MODE):
         if sys.platform == 'win32':
             host = '0.0.0.0' if config.ALLOW_LAN_CONNECT else '127.0.0.1'
-            used = win32_is_port_binded(host, config.RPC_PORT) or \
-                win32_is_port_binded(host, config.PUBSUB_PORT)
+            rpc_used = win32_is_port_binded(host, config.RPC_PORT)
+            used = rpc_used or win32_is_port_binded(host, config.PUBSUB_PORT)
         else:
             # Maybe use the same checking method as windows on other platforms.
-            used = is_port_inuse(config.RPC_PORT) or is_port_inuse(config.PUBSUB_PORT)
+            rpc_used = is_port_inuse(config.RPC_PORT)
+            used = rpc_used or is_port_inuse(config.PUBSUB_PORT)
+        if rpc_used and AppMode.gui in AppMode(config.MODE):
+            if _activate_existing_gui(config.RPC_PORT):
+                sys.exit(0)
         if used:
             err_msg = (
                 'App fails to start services because '
