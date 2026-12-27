@@ -8,9 +8,12 @@
 [![PyPI](https://img.shields.io/pypi/v/feeluown.svg)](https://pypi.python.org/pypi/feeluown)
 [![python](https://img.shields.io/pypi/pyversions/feeluown.svg)](https://pypi.python.org/pypi/feeluown)
 
-FeelUOwn 是一个稳定、用户友好以及高度可定制的音乐播放器。
+FeelUOwn 是一个稳定、用户友好以及高度可定制的音乐播放器。[观看演示](https://www.bilibili.com/video/av46787694/)
 
-[![macOS 效果预览](https://github.com/user-attachments/assets/6d96c655-e35b-46d8-aaec-4d4dc202347f)](https://www.bilibili.com/video/av46787694/)
+<p align="center">
+  <img width="67%" alt="macOS 上的 FeelUOwn 主窗口，显示王菲的歌手详情页" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/5833ddb8fc34fc6afa88152449bf37028c15161a/5.2/main.png">
+  <img width="31%" alt="FeelUOwn 迷你播放器，当前歌曲为王菲的《你快乐所以我快乐》" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/5833ddb8fc34fc6afa88152449bf37028c15161a/5.2/mini.png">
+</p>
 
 ### 特性
 

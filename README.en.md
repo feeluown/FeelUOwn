@@ -8,9 +8,12 @@
 [![PyPI](https://img.shields.io/pypi/v/feeluown.svg)](https://pypi.python.org/pypi/feeluown)
 [![python](https://img.shields.io/pypi/pyversions/feeluown.svg)](https://pypi.python.org/pypi/feeluown)
 
-FeelUOwn is a stable, user-friendly, and highly customizable music player.
+FeelUOwn is a stable, user-friendly, and highly customizable music player. [Watch the demo](https://www.bilibili.com/video/av46787694/)
 
-[![macOS Preview](https://github.com/user-attachments/assets/4d63d9db-1a51-4106-8c93-9f8a84197d7a)](https://www.bilibili.com/video/av46787694/)
+<p align="center">
+  <img width="67%" alt="Faye Wong’s artist page in the FeelUOwn main window on macOS" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/5833ddb8fc34fc6afa88152449bf37028c15161a/5.2/main.png">
+  <img width="31%" alt="FeelUOwn mini player showing 你快乐所以我快乐 by Faye Wong" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/5833ddb8fc34fc6afa88152449bf37028c15161a/5.2/mini.png">
+</p>
 
 ### Features
 
