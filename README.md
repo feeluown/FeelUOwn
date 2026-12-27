@@ -11,8 +11,8 @@
 FeelUOwn 是一个稳定、用户友好以及高度可定制的音乐播放器。[观看演示](https://www.bilibili.com/video/av46787694/)
 
 <p align="center">
-  <img width="67%" alt="FeelUOwn 主窗口中的王菲歌手详情页" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/screenshots/5.2/main.png">
-  <img width="31%" alt="正在播放《My Jinji》的 FeelUOwn 迷你播放器" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/screenshots/5.2/mini.png">
+  <img width="67%" alt="macOS 上的 FeelUOwn 主窗口，显示王菲的歌手详情页" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/5833ddb8fc34fc6afa88152449bf37028c15161a/5.2/main.png">
+  <img width="31%" alt="FeelUOwn 迷你播放器，当前歌曲为王菲的《你快乐所以我快乐》" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/5833ddb8fc34fc6afa88152449bf37028c15161a/5.2/mini.png">
 </p>
 
 ### 特性

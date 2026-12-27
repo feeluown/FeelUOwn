@@ -11,8 +11,8 @@
 FeelUOwn is a stable, user-friendly, and highly customizable music player. [Watch the demo](https://www.bilibili.com/video/av46787694/)
 
 <p align="center">
-  <img width="67%" alt="FeelUOwn main window showing the artist page for Faye Wong" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/screenshots/5.2/main.png">
-  <img width="31%" alt="FeelUOwn mini player playing My Jinji" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/screenshots/5.2/mini.png">
+  <img width="67%" alt="Faye Wong’s artist page in the FeelUOwn main window on macOS" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/5833ddb8fc34fc6afa88152449bf37028c15161a/5.2/main.png">
+  <img width="31%" alt="FeelUOwn mini player showing 你快乐所以我快乐 by Faye Wong" src="https://raw.githubusercontent.com/feeluown/FeelUOwn/5833ddb8fc34fc6afa88152449bf37028c15161a/5.2/mini.png">
 </p>
 
 ### Features
