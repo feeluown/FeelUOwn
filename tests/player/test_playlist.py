@@ -36,11 +36,11 @@ async def test_video_audio_policy(
     app_mock.config.VIDEO_SELECT_POLICY = 'hd<>'
     pl.audio_select_policy = 'sq<>'
 
-    def select_media(video, policy, *, audio_policy=None):
+    def select_media(video, policy=None, audio_policy=None):
         manifest = VideoAudioManifest(policy, audio_policy)
         return Media(manifest, MediaType.video), Quality.Video.hd
 
-    ekaf_provider.video_select_media = select_media
+    ekaf_provider.video_select_media_v2 = select_media
     if as_mv:
         media = await pl._prepare_mv_media(ekaf_brief_song0)
     else:

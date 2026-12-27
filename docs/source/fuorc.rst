@@ -67,8 +67,8 @@ OPENAI_MODEL                ``str``    ``''``         大模型名字
 AI_RADIO_PROMPT             ``str``    ``...``        AI Radio 功能的 PROMPT
 =======================    =========  ============    =========
 
-播放视频或 MV 时，支持独立选择音轨的插件可以通过 ``video_select_media``
-的可选关键字参数 ``audio_policy`` 获取 ``AUDIO_SELECT_POLICY``。
+播放视频或 MV 时，支持独立选择音轨的插件可以实现 ``SupportsVideoMultiQualityV2``，
+从 ``audio_policy`` 参数获取 ``AUDIO_SELECT_POLICY``。
 视频清晰度仍由 ``VIDEO_SELECT_POLICY`` 控制。旧插件无需修改。
 
 实验特性的配置项

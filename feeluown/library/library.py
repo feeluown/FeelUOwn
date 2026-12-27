@@ -1,5 +1,4 @@
 # mypy: disable-error-code=type-abstract
-import inspect
 import logging
 import warnings
 from collections import Counter
@@ -38,6 +37,7 @@ from feeluown.library.provider_protocol import (
     SupportsSongMV,
     SupportsSongMultiQuality,
     SupportsVideoMultiQuality,
+    SupportsVideoMultiQualityV2,
     SupportsSongWebUrl,
     SupportsVideoWebUrl,
     SupportsAlbumSongsReader,
@@ -706,25 +706,14 @@ class Library:
         """
         provider = self.get(video.source)
         try:
-            if isinstance(provider, SupportsVideoMultiQuality):
-                select = provider.video_select_media
-                options = {}
-                if audio_policy is not None:
-                    # Check the signature before calling so a TypeError raised
-                    # inside the provider is never mistaken for a legacy API.
-                    try:
-                        inspect.signature(select).bind(
-                            video, policy, audio_policy=audio_policy
-                        )
-                    except (TypeError, ValueError):
-                        pass
-                    else:
-                        options["audio_policy"] = audio_policy
-                media, _ = select(video, policy, **options)
-                if not media:
-                    raise MediaNotFound("provider returns empty media")
+            if isinstance(provider, SupportsVideoMultiQualityV2):
+                media, _ = provider.video_select_media_v2(video, policy, audio_policy)
+            elif isinstance(provider, SupportsVideoMultiQuality):
+                media, _ = provider.video_select_media(video, policy)
             else:
                 raise MediaNotFound("provider or video not found")
+            if not media:
+                raise MediaNotFound("provider returns empty media")
         except MediaNotFound:
             if self.ytdl is not None and isinstance(provider, SupportsVideoWebUrl):
                 video_web_url = provider.video_get_web_url(video)

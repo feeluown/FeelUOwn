@@ -57,24 +57,9 @@ def test_prepare_mv_media(library, ekaf_brief_song0):
     assert media.url != ""  # media url is valid(not empty)
 
 
-def test_video_legacy_selector(library, ekaf_provider, ekaf_brief_song0):
-    def select_media(video, policy):
-        return Media("legacy", MediaType.video), Quality.Video.hd
-
-    ekaf_provider.video_select_media = select_media
+def test_video_audio_policy_without_v2_protocol(library, ekaf_brief_song0):
     media = library.song_prepare_mv_media(ekaf_brief_song0, "hd<>", "hq<>")
-    assert media.url == "legacy"
-
-
-def test_video_selector_error_is_not_retried(library, ekaf_provider, ekaf_brief_song0):
-    def select_media(video, policy, *, audio_policy=None):
-        if audio_policy is not None:
-            raise TypeError("track selection failed")
-        return Media("fallback", MediaType.video), Quality.Video.hd
-
-    ekaf_provider.video_select_media = select_media
-    with pytest.raises(TypeError, match="track selection failed"):
-        library.song_prepare_mv_media(ekaf_brief_song0, "hd<>", "hq<>")
+    assert media.url == "http://ekaf.org/mv0.mp4"
 
 
 class MatchProvider(Provider):

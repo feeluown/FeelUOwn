@@ -268,8 +268,6 @@ class SupportsVideoMultiQuality(Protocol):
     ) -> Tuple[Media, Quality.Video]:
         """Select a media by quality.
 
-        Providers with separate audio tracks may accept an additional
-        optional ``audio_policy`` keyword to select the audio quality.
         Providers may return a Media object with decryption_key for DRM streams.
         """
         raise NotImplementedError
@@ -277,6 +275,27 @@ class SupportsVideoMultiQuality(Protocol):
     @abstractmethod
     def video_get_media(self, video: BriefVideoModel, quality) -> Optional[Media]:
         """Get video's media by a specified quality.
+
+        Providers may return a Media object with decryption_key for DRM streams.
+        """
+        raise NotImplementedError
+
+
+@runtime_checkable
+class SupportsVideoMultiQualityV2(Protocol):
+    """Implement this if the audio track of a video can be selected separately.
+
+    It is preferred over :meth:`SupportsVideoMultiQuality.video_select_media`.
+    """
+
+    @abstractmethod
+    def video_select_media_v2(
+        self, video: BriefVideoModel, policy=None, audio_policy=None
+    ) -> Tuple[Media, Quality.Video]:
+        """Select a media by video quality and audio quality.
+
+        :param policy: the policy for the video track, such as ``hd<>``.
+        :param audio_policy: the policy for the audio track, such as ``hq<>``.
 
         Providers may return a Media object with decryption_key for DRM streams.
         """
