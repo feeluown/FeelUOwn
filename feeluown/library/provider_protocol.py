@@ -268,6 +268,8 @@ class SupportsVideoMultiQuality(Protocol):
     ) -> Tuple[Media, Quality.Video]:
         """Select a media by quality.
 
+        Providers with separate audio tracks may accept an additional
+        optional ``audio_policy`` keyword to select the audio quality.
         Providers may return a Media object with decryption_key for DRM streams.
         """
         raise NotImplementedError

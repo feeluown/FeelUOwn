@@ -5,6 +5,7 @@ import pytest
 import pytest_asyncio
 
 from feeluown.library.excs import MediaNotFound
+from feeluown.media import Media, MediaType, Quality, VideoAudioManifest
 from feeluown.player import (
     Playlist, PlaylistMode, Player, PlaybackMode,
     PlaylistRepeatMode, PlaylistShuffleMode, MetadataAssembler
@@ -25,6 +26,29 @@ def pl(app_mock, song, song1):
     playlist.add(song1)
     playlist._current_song = song
     return playlist
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("as_mv", [True, False])
+async def test_video_audio_policy(
+        pl, app_mock, library, ekaf_provider, ekaf_brief_song0, as_mv):
+    app_mock.library = library
+    app_mock.config.VIDEO_SELECT_POLICY = 'hd<>'
+    pl.audio_select_policy = 'sq<>'
+
+    def select_media(video, policy, *, audio_policy=None):
+        manifest = VideoAudioManifest(policy, audio_policy)
+        return Media(manifest, MediaType.video), Quality.Video.hd
+
+    ekaf_provider.video_select_media = select_media
+    if as_mv:
+        media = await pl._prepare_mv_media(ekaf_brief_song0)
+    else:
+        pl._metadata_mgr.prepare_for_video = mock.AsyncMock()
+        await pl.a_set_current_model(library.song_get_mv(ekaf_brief_song0))
+        media = app_mock.player.play.call_args.args[0]
+    assert media.manifest.video_url == 'hd<>'
+    assert media.manifest.audio_url == 'sq<>'
 
 
 @pytest_asyncio.fixture

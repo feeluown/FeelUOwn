@@ -1,4 +1,5 @@
 # mypy: disable-error-code=type-abstract
+import inspect
 import logging
 import warnings
 from collections import Counter
@@ -537,15 +538,16 @@ class Library:
             return provider.song_get_web_url(song)
         raise ResourceNotFound(reason=ResourceNotFound.Reason.not_supported)
 
-    def song_prepare_mv_media(self, song: BriefSongModel, policy) -> Media:
-        """
+    def song_prepare_mv_media(
+        self, song: BriefSongModel, policy, audio_policy=None
+    ) -> Media:
+        """Prepare an MV with the same track policies as a standalone video.
 
         .. versionadded:: 3.7.5
         """
         mv = self.song_get_mv(song)
         if mv is not None:
-            media = self.video_prepare_media(mv, policy)
-            return media
+            return self.video_prepare_media(mv, policy, audio_policy)
         raise MediaNotFound("provider returns empty media")
 
     def song_get_mv(self, song: BriefSongModel) -> Optional[VideoModel]:
@@ -694,15 +696,31 @@ class Library:
     def video_upgrade(self, video):
         return self._model_upgrade(video)
 
-    def video_prepare_media(self, video: BriefVideoModel, policy) -> Media:
+    def video_prepare_media(
+        self, video: BriefVideoModel, policy, audio_policy=None
+    ) -> Media:
         """Prepare media for video.
 
         :param video: either a v1 MvModel or a v2 (Brief)VideoModel.
+        :param audio_policy: optional audio quality policy for separate tracks.
         """
         provider = self.get(video.source)
         try:
             if isinstance(provider, SupportsVideoMultiQuality):
-                media, _ = provider.video_select_media(video, policy)
+                select = provider.video_select_media
+                options = {}
+                if audio_policy is not None:
+                    # Check the signature before calling so a TypeError raised
+                    # inside the provider is never mistaken for a legacy API.
+                    try:
+                        inspect.signature(select).bind(
+                            video, policy, audio_policy=audio_policy
+                        )
+                    except (TypeError, ValueError):
+                        pass
+                    else:
+                        options["audio_policy"] = audio_policy
+                media, _ = select(video, policy, **options)
                 if not media:
                     raise MediaNotFound("provider returns empty media")
             else:
