@@ -144,6 +144,10 @@ local-liked-tracks-add = Add to { local-liked-tracks }
 local-liked-tracks-remove = Remove from { local-liked-tracks }
 local-liked-tracks-added = Already added to { local-liked-tracks }
 local-liked-tracks-removed = Already removed from { local-liked-tracks }
+song-favorites-local = Local favorites
+song-favorites-login = Sign in to view
+song-favorites-retry = Retry
+song-favorites-write-failed = Could not update favorites on { $provider }
 show-track-movie = Show the { video } screen
 # feeluown.gui.components.collections
 # ----------------------------------------
