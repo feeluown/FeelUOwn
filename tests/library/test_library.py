@@ -57,6 +57,11 @@ def test_prepare_mv_media(library, ekaf_brief_song0):
     assert media.url != ""  # media url is valid(not empty)
 
 
+def test_video_audio_policy_without_v2_protocol(library, ekaf_brief_song0):
+    media = library.song_prepare_mv_media(ekaf_brief_song0, "hd<>", "hq<>")
+    assert media.url == "http://ekaf.org/mv0.mp4"
+
+
 class MatchProvider(Provider):
     @property
     def identifier(self):

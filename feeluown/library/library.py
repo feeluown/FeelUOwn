@@ -37,6 +37,7 @@ from feeluown.library.provider_protocol import (
     SupportsSongMV,
     SupportsSongMultiQuality,
     SupportsVideoMultiQuality,
+    SupportsVideoMultiQualityV2,
     SupportsSongWebUrl,
     SupportsVideoWebUrl,
     SupportsAlbumSongsReader,
@@ -537,15 +538,16 @@ class Library:
             return provider.song_get_web_url(song)
         raise ResourceNotFound(reason=ResourceNotFound.Reason.not_supported)
 
-    def song_prepare_mv_media(self, song: BriefSongModel, policy) -> Media:
-        """
+    def song_prepare_mv_media(
+        self, song: BriefSongModel, policy, audio_policy=None
+    ) -> Media:
+        """Prepare an MV with the same track policies as a standalone video.
 
         .. versionadded:: 3.7.5
         """
         mv = self.song_get_mv(song)
         if mv is not None:
-            media = self.video_prepare_media(mv, policy)
-            return media
+            return self.video_prepare_media(mv, policy, audio_policy)
         raise MediaNotFound("provider returns empty media")
 
     def song_get_mv(self, song: BriefSongModel) -> Optional[VideoModel]:
@@ -694,19 +696,24 @@ class Library:
     def video_upgrade(self, video):
         return self._model_upgrade(video)
 
-    def video_prepare_media(self, video: BriefVideoModel, policy) -> Media:
+    def video_prepare_media(
+        self, video: BriefVideoModel, policy, audio_policy=None
+    ) -> Media:
         """Prepare media for video.
 
         :param video: either a v1 MvModel or a v2 (Brief)VideoModel.
+        :param audio_policy: optional audio quality policy for separate tracks.
         """
         provider = self.get(video.source)
         try:
-            if isinstance(provider, SupportsVideoMultiQuality):
+            if isinstance(provider, SupportsVideoMultiQualityV2):
+                media, _ = provider.video_select_media_v2(video, policy, audio_policy)
+            elif isinstance(provider, SupportsVideoMultiQuality):
                 media, _ = provider.video_select_media(video, policy)
-                if not media:
-                    raise MediaNotFound("provider returns empty media")
             else:
                 raise MediaNotFound("provider or video not found")
+            if not media:
+                raise MediaNotFound("provider returns empty media")
         except MediaNotFound:
             if self.ytdl is not None and isinstance(provider, SupportsVideoWebUrl):
                 video_web_url = provider.video_get_web_url(video)

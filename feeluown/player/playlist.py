@@ -854,6 +854,7 @@ class Playlist:
                 self._app.library.song_prepare_mv_media,
                 song,
                 self._app.config.VIDEO_SELECT_POLICY,
+                self.audio_select_policy,
             )
         except MediaNotFound:
             mv_media = None
@@ -880,6 +881,7 @@ class Playlist:
                 self._app.library.video_prepare_media,
                 video,
                 self._app.config.VIDEO_SELECT_POLICY,
+                self.audio_select_policy,
             )
         except MediaNotFound:
             self._app.show_msg(t("playback-url-unavailable"))
