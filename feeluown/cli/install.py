@@ -1,5 +1,6 @@
 #! /usr/bin/env python3
 
+import shlex
 import shutil
 import os
 import sys
@@ -11,7 +12,7 @@ ICONS_DIR = HERE.parent.parent / 'gui' / 'assets' / 'icons'
 
 mac_shell_str = """#!/bin/bash
 export PATH=$PATH:/usr/local/bin/:/opt/homebrew/bin/
-feeluown --log-to-file
+exec {python} -m feeluown --log-to-file
 """
 
 mac_plist_str = """<?xml version="1.0" encoding="UTF-8"?>
@@ -75,7 +76,7 @@ def gen_for_mac():
     from_icon = ICONS_DIR / 'feeluown.icns'
     to_icon = resource_dir / 'feeluown.icns'
 
-    write_file(run_file, mac_shell_str)
+    write_file(run_file, mac_shell_str.format(python=shlex.quote(sys.executable)))
     write_file(info_plist, mac_plist_str)
     shutil.copy(from_icon, to_icon)
 
