@@ -2,12 +2,14 @@
 
 ## PR 评审
 
-**AI 撰写的 PR 描述应同时提供简洁的中文和英文版本。**
-评审者用自己熟悉的语言就能看清改动范围、兼容性影响和测试结果。
-更新描述时，两版也要同步修改。
+**PR 标题用英文。AI 撰写的 PR 正文应同时提供简洁的中文和英文版本。**
+英文标题方便不同语言背景的贡献者浏览 PR 列表。双语正文让评审者能用熟悉的语言了解
+改动范围、兼容性影响和测试结果。更新正文时，两版也要同步修改。
 
 - 2026-12-24，[PR #1092](https://github.com/feeluown/FeelUOwn/pull/1092)
   的电台功能说明过长，精简后仍只有英文。评审者先后提出精简和补充中文的要求。
+- 2026-12-28，[PR #1104](https://github.com/feeluown/FeelUOwn/pull/1104)
+  已有双语正文，评审时将中文标题改为英文。
 
 ## 发布与打包
 
@@ -34,6 +36,14 @@
   我们先问“播到队尾怎么办”。`SimilarSongRadio` 按需提供下一批歌曲，
   `CuratedRadio` 开台时就给出完整节目单，播完即止。两种电台都能替换待播歌曲。
   最后我们去掉了 `RadioSession`，把替换待播歌曲的操作放在共用的 `fm.candidates` 中。
+
+**用独立的协议声明插件的可选能力。**
+用 `inspect.signature` 推断插件能力容易误判。旧插件可能通过 `**kwargs` 接收新参数，却忽略它。
+`@runtime_checkable` 不校验方法签名，给新协议的方法单独命名，才能用 `isinstance` 区分新旧接口。
+
+- 2026-12-27，[PR #1100 的评审](https://github.com/feeluown/FeelUOwn/pull/1100#discussion_r5066642265)
+  建议用新协议传递视频的音质偏好。修订后，`Library` 优先匹配 `SupportsVideoMultiQualityV2`，
+  通过 `video_select_media_v2` 传入 `audio_policy`，对旧插件仍调用 `video_select_media(video, policy)`。
 
 **每多维护一份状态，都要能说清它满足了什么用户需求。**
 先明确用户退出功能时希望发生什么，再决定是否需要保存和恢复原来的状态。
