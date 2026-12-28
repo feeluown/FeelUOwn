@@ -42,7 +42,6 @@
 - 2026-12-27，[PR #1100 的评审](https://github.com/feeluown/FeelUOwn/pull/1100#discussion_r5066642265)
   建议用新协议传递视频的音质偏好。修订后，`Library` 优先匹配 `SupportsVideoMultiQualityV2`，
   通过 `video_select_media_v2` 传入 `audio_policy`，对旧插件仍调用 `video_select_media(video, policy)`。
-  同一组模型类型和能力标记只能用 `@eq` 关联一个协议。保留原有映射，`check_flag` 才能继续识别旧插件。
 
 **每多维护一份状态，都要能说清它满足了什么用户需求。**
 先明确用户退出功能时希望发生什么，再决定是否需要保存和恢复原来的状态。
