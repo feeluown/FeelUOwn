@@ -2,6 +2,7 @@
 
 import shlex
 import shutil
+import subprocess
 import os
 import sys
 import pathlib
@@ -58,7 +59,7 @@ def write_file(path, content):
     try:
         with open(path, 'w') as f:
             f.write(content)
-        os.system('chmod +x {}'.format(path))
+        subprocess.run(['chmod', '+x', path], check=True)
     except PermissionError:
         print('Please use sudo')
         raise

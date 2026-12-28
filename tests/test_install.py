@@ -7,10 +7,12 @@ from feeluown.cli.install import gen_for_mac
 
 
 @pytest.mark.skipif(sys.platform == 'win32', reason='requires Bash')
-def test_mac_launcher_uses_generating_python(tmp_path, monkeypatch):
-    desktop = tmp_path / 'Desktop'
-    desktop.mkdir()
-    monkeypatch.setenv('HOME', str(tmp_path))
+@pytest.mark.parametrize('home_name', ['user', 'Test User'])
+def test_mac_launcher_uses_generating_python(tmp_path, monkeypatch, home_name):
+    home = tmp_path / home_name
+    desktop = home / 'Desktop'
+    desktop.mkdir(parents=True)
+    monkeypatch.setenv('HOME', str(home))
 
     python = tmp_path / "User's $env" / 'python'
     python.parent.mkdir()
