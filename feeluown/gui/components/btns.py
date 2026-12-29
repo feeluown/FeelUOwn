@@ -208,8 +208,13 @@ class LikeButton(FavButton):
             )
         except NoUserLoggedIn:
             popup.show_login_hint()
-        except RequestException:
-            logger.warning("Could not load or change song favorite on %s", song.source)
+        except RequestException as exc:
+            action = {None: "load", True: "add", False: "remove"}[checked]
+            # Request errors can contain URLs with account credentials.
+            logger.warning(
+                "Could not %s song favorite on %s (%s)",
+                action, song.source, type(exc).__name__,
+            )
             if checked is not None:
                 self._app.show_msg(
                     t("song-favorites-write-failed", provider=provider.name)

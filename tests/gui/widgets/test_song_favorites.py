@@ -5,8 +5,8 @@ import pytest
 from PyQt6.QtCore import QEvent, QPointF
 from PyQt6.QtGui import QEnterEvent
 from PyQt6.QtWidgets import QApplication, QPushButton, QWidget
+from requests.exceptions import ReadTimeout
 
-from feeluown.excs import ProviderIOError
 from feeluown.gui.components.btns import LikeButton
 from feeluown.gui.widgets.song_favorites import SongFavoritesPopup
 from feeluown.library import BriefSongModel, SupportsCurrentUserSongFavorites
@@ -104,13 +104,17 @@ async def test_local_and_provider_favorites_are_independent(favorites):
 
 
 @pytest.mark.asyncio
-async def test_failed_lookup_and_write_never_imply_unliked(favorites):
+async def test_failed_lookup_and_write_never_imply_unliked(favorites, caplog):
     button, provider, song, local = favorites
-    provider.current_user_fav_has_song.side_effect = [ProviderIOError(), True]
+    provider.current_user_fav_has_song.side_effect = [
+        ReadTimeout("https://example.invalid/?token=private-value"), True,
+    ]
     popup = button._popup
     popup._open()
     await button._request
     assert popup.remote.isHidden() and popup.retry.isVisible()
+    assert "Could not load song favorite on qqmusic (ReadTimeout)" in caplog.text
+    assert "private-value" not in caplog.text
     popup.retry.click()
     await button._request
     assert popup.remote.isChecked()
@@ -118,6 +122,7 @@ async def test_failed_lookup_and_write_never_imply_unliked(favorites):
     popup.remote.click()
     await button._request
     assert popup.remote.isHidden() and popup.retry.isVisible()
+    assert "Could not remove song favorite on qqmusic (ProviderIOError)" in caplog.text
     popup.local.click()
     assert local == [song]
 
