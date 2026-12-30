@@ -4,11 +4,13 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 import pytest_asyncio
-from PyQt6.QtCore import QBuffer, QIODevice
-from PyQt6.QtGui import QColor, QImage
+from PyQt6.QtCore import QBuffer, QIODevice, QRect
+from PyQt6.QtGui import QColor, QFontMetrics, QImage, QPainter
+from PyQt6.QtWidgets import QStyleOptionViewItem
 
 from feeluown.gui.components.desktop_lyric import DesktopLyricCard
 from feeluown.media import Media, MediaType
+from feeluown.player.lyric import Lyric
 from feeluown.utils.dispatch import Signal
 
 
@@ -152,3 +154,57 @@ async def test_desktop_lyrics_keep_plain_background_when_cover_download_fails(
     await asyncio.gather(*cover_tasks)
 
     assert card._cover.isNull()
+
+
+@pytest.mark.asyncio
+async def test_desktop_lyric_wraps_long_lines_instead_of_eliding(qtbot, lyric_app):
+    long_line = (
+        "A deliberately long English lyric line that must wrap cleanly "
+        "across multiple visual rows in the multiline desktop lyric card"
+    )
+    lyric = Lyric.from_content(f"[00:01]{long_line}\n[00:05]Short line")
+    lyric.update_position(1)
+    lyric_app.live_lyric.current_lyrics = (lyric, None)
+
+    card = DesktopLyricCard(lyric_app)
+    qtbot.addWidget(card)
+    card.resize(240, 360)
+    card.show()
+
+    view = card.lyric_view
+    delegate = view.itemDelegate()
+    index = view.model().index(0, 0)  # type: ignore[union-attr]
+
+    def hint_height():
+        option = QStyleOptionViewItem()
+        delegate.initStyleOption(option, index)
+        return delegate.sizeHint(option, index), option
+
+    narrow_size, narrow_option = hint_height()
+    assert view.item(0).text() == long_line
+    font_height = QFontMetrics(narrow_option.font).height()
+    assert narrow_size.height() > font_height * 3
+
+    qtbot.waitUntil(lambda: view.width() > 0, timeout=1000)
+    card.resize(520, 360)
+    qtbot.waitUntil(lambda: view.width() > 240, timeout=1000)
+    wide_size, _ = hint_height()
+    assert wide_size.height() < narrow_size.height()
+
+    # Painting draws the wrapped text: current line is white on black.
+    option = QStyleOptionViewItem()
+    delegate.initStyleOption(option, index)
+    option.rect = QRect(0, 0, view.width(), narrow_size.height())
+    image = QImage(
+        max(1, view.width()), narrow_size.height(), QImage.Format.Format_ARGB32
+    )
+    image.fill(QColor("black"))
+    painter = QPainter(image)
+    delegate.paint(painter, option, index)
+    painter.end()
+    black = QColor("black")
+    assert any(
+        image.pixelColor(x, y) != black
+        for y in range(0, image.height(), 2)
+        for x in range(0, image.width(), 2)
+    )

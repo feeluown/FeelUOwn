@@ -13,7 +13,11 @@ from PyQt6.QtWidgets import (
 )
 
 from feeluown.gui.widgets.lyric import LyricView
-from feeluown.gui.helpers import elided_text, resize_font, to_cover_media_by_source
+from feeluown.gui.helpers import (
+    resize_font,
+    to_cover_media_by_source,
+    wrapped_text_height,
+)
 from feeluown.utils.aio import run_afn
 
 
@@ -37,7 +41,16 @@ class _FadingLyricDelegate(QStyledItemDelegate):
         option = QStyleOptionViewItem(option)
         self.initStyleOption(option, index)
         size = super().sizeHint(option, index)
-        size.setHeight(round(QFontMetrics(option.font).height() * 1.4))
+        view = self.parent()
+        width = view.width() if view is not None else option.rect.width()
+        if width <= 0:
+            width = option.rect.width()
+        metrics = QFontMetrics(option.font)
+        if option.text and width > 0:
+            text_height = wrapped_text_height(metrics, option.text, width)
+        else:
+            text_height = metrics.height()
+        size.setHeight(round(text_height * 1.4))
         return size
 
     def paint(self, painter, option, index):
@@ -57,8 +70,11 @@ class _FadingLyricDelegate(QStyledItemDelegate):
             painter.setPen(pen)
         painter.setFont(option.font)
         painter.drawText(
-            option.rect, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextSingleLine,
-            elided_text(option.text, option.rect.width(), option.font),
+            option.rect,
+            Qt.AlignmentFlag.AlignCenter
+            | Qt.TextFlag.TextWordWrap
+            | Qt.TextFlag.TextWrapAnywhere,
+            option.text,
         )
         painter.restore()
 
@@ -73,6 +89,10 @@ class _DesktopLyricView(LyricView):
         font = self.font()
         font.setPixelSize(17)
         self.setFont(font)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self.doItemsLayout()
 
     def zoom(self, delta):
         font = self.font()
