@@ -120,3 +120,27 @@ def test_dedup_list():
     # clear
     dlist.clear()
     assert dlist == []
+
+
+def test_dedup_list_extend_duplicates_and_negative_indices():
+    dlist = DedupList([1])
+    dlist.extend([2, 2, 3, 2])
+    assert dlist == [1, 2, 3]
+    assert dlist.index(2) == 1
+    assert dlist.index(3) == 2
+
+    added = DedupList([1, 2]) + [3, 3, 4]
+    assert added == [1, 2, 3, 4]
+    assert added.index(4) == 3
+
+    dlist[-1] = 4
+    assert dlist == [1, 2, 4]
+    assert dlist.index(4) == 2
+    dlist.remove(4)
+    assert dlist == [1, 2]
+
+    dlist = DedupList([1, 2, 3])
+    dlist.swap(0, -1)
+    assert dlist == [3, 2, 1]
+    assert dlist.index(3) == 0
+    assert dlist.index(1) == 2
