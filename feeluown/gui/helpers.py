@@ -27,6 +27,7 @@ from typing import TypeVar, List, Optional, Generic, Union, cast, TYPE_CHECKING
 
 from PyQt6.QtCore import (
     QModelIndex,
+    QRect,
     QSize,
     Qt,
     pyqtSignal,
@@ -407,6 +408,18 @@ def elided_text(text, width, font=None):
         font = QApplication.font()
     font_metrics = QFontMetrics(font)
     return font_metrics.elidedText(text, Qt.TextElideMode.ElideRight, width)
+
+
+def wrapped_text_height(font_metrics, text, width):
+    """Height needed to show ``text`` wrapped at ``width`` (anywhere-break)."""
+    if not text:
+        return font_metrics.height()
+    rect = font_metrics.boundingRect(
+        QRect(0, 0, max(1, width), 16777215),
+        Qt.TextFlag.TextWordWrap | Qt.TextFlag.TextWrapAnywhere,
+        text,
+    )
+    return rect.height() or font_metrics.height()
 
 
 class Paddings(tuple):

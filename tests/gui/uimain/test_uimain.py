@@ -3,7 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from PyQt6.QtCore import QEvent, QPoint, QPointF, QSize, Qt, QTimer
+from PyQt6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QGuiApplication, QMouseEvent, QPalette, QWheelEvent
 from PyQt6.QtWidgets import QApplication, QListWidget, QWidget
 
@@ -1165,6 +1165,118 @@ def test_lyric_window_preserves_classic_size_and_style_through_mini(qtbot, app_m
     window.set_display_mode("classic")
     assert window.size() == QSize(520, 95)
     assert window.pos() == QPoint(160, 180)
+
+
+def test_lyric_classic_fixed_size_wraps_long_line_instead_of_eliding(
+    qtbot, app_mock
+):
+    _prepare_lyric_window_app(app_mock)
+    window = LyricWindow(app_mock)
+    qtbot.addWidget(window)
+    window._inner.toggle_auto_resize()  # fixed size, user-controlled width
+    window.show()
+    window.resize(220, 60)
+
+    origin = (
+        "A deliberately long English lyric line that must wrap cleanly "
+        "across multiple visual rows without being elided"
+    )
+    trans = "一条故意写得很长的歌词，即使窗口很窄也要完整换行显示出来"
+    window._inner.set_line(Line(origin, trans, True))
+
+    line_label = window._inner.line_label
+    assert line_label.label.text() == origin
+    assert line_label.trans_label.text() == trans
+    assert line_label.label.wordWrap()
+    available_width = window.width() - window._inner._size_grip.minimumWidth()
+    needed = line_label.line_sizehint(
+        Line(origin, trans, True), width=available_width
+    )
+    assert window.height() >= needed.height()
+    assert window.height() > 60
+    # A wider window needs fewer visual rows for the same line.
+    wide_needed = line_label.line_sizehint(Line(origin, trans, True), width=520)
+    assert wide_needed.height() < needed.height()
+    # Long unbroken tokens wrap anywhere instead of overflowing.
+    token_needed = line_label.line_sizehint(Line("x" * 100, "", False), width=120)
+    token_single = line_label.line_sizehint(Line("x" * 100, "", False))
+    assert token_needed.height() > token_single.height() * 3
+
+    # Widening the window (height untouched) shrinks the grown height back
+    # down; narrowing again grows it. The user height (60) is the floor.
+    grown_height = window.height()
+    window.resize(520, window.height())
+    assert window.height() < grown_height
+    window.resize(220, window.height())
+    assert window.height() > 60
+
+    window._inner.toggle_show_trans()
+    assert not line_label.trans_label.isVisible()
+    assert line_label.label.text() == origin
+    window._inner.toggle_show_trans()
+    assert line_label.trans_label.isVisible()
+    assert line_label.trans_label.text() == trans
+
+    # A short line shrinks the window back to the user-chosen height.
+    window._inner.set_line(Line("short", "", False))
+    assert window.height() == 60
+
+
+def test_lyric_classic_fixed_size_height_clamped_to_screen(
+    qtbot, app_mock, monkeypatch
+):
+    _prepare_lyric_window_app(app_mock)
+    window = LyricWindow(app_mock)
+    qtbot.addWidget(window)
+    window._inner.toggle_auto_resize()
+    window.show()
+    window.resize(220, 60)
+
+    segment = (
+        "A deliberately long English lyric line that must wrap cleanly "
+        "across multiple visual rows without being elided"
+    )
+    available_width = window.width() - window._inner._size_grip.minimumWidth()
+    user_height = window.height()
+    origin = segment
+    # Font metrics differ across platforms: this line wraps to ~55px on
+    # macOS but taller on Windows. Lengthen it until its wrapped height
+    # clears the user height by a margin on the current platform, rather
+    # than assuming a fixed pixel height.
+    while (
+        window._inner.line_label.line_sizehint(
+            Line(origin, "", False), width=available_width
+        ).height()
+        <= user_height + 10
+    ):
+        origin += " " + segment
+    needed = window._inner.line_label.line_sizehint(
+        Line(origin, "", False), width=available_width
+    ).height()
+    screen_height = needed - 10
+    assert screen_height > user_height
+    fake_screen = SimpleNamespace(
+        availableGeometry=lambda: QRect(0, 0, 800, screen_height)
+    )
+    monkeypatch.setattr(window, "screen", lambda: fake_screen)
+
+    window._inner.set_line(Line(origin, "", False))
+
+    assert window.height() == screen_height
+
+
+def test_lyric_classic_auto_resize_keeps_single_line_full_text(qtbot, app_mock):
+    _prepare_lyric_window_app(app_mock)
+    window = LyricWindow(app_mock)
+    qtbot.addWidget(window)
+    window.show()
+
+    origin = "A fairly long lyric line that auto-resize fits on one line"
+    window._inner.set_line(Line(origin, "", False))
+
+    expected = window._inner.line_label.line_sizehint(Line(origin, "", False))
+    assert window._inner.line_label.label.text() == origin
+    assert window.size() == expected
 
 
 @pytest.mark.asyncio

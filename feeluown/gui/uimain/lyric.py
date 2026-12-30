@@ -28,7 +28,7 @@ from PyQt6.QtWidgets import (
 )
 
 from feeluown.i18n import t
-from feeluown.gui.helpers import esc_hide_widget, resize_font, elided_text
+from feeluown.gui.helpers import esc_hide_widget, resize_font, wrapped_text_height
 from feeluown.player import LyricLine
 
 
@@ -453,7 +453,7 @@ class SentenceLabel(QLabel):
             | Qt.AlignmentFlag.AlignVCenter
             | Qt.AlignmentFlag.AlignHCenter
         )
-        self.setWordWrap(False)
+        self.setWordWrap(True)
 
 
 class LineLabel(QWidget):
@@ -462,6 +462,7 @@ class LineLabel(QWidget):
 
         self.v_spacing = 10
         self.show_trans = True  # Show translated lyric or not.
+        self._current_line = LyricLine("", "", False)
         self.label = SentenceLabel(parent=self)
         self.trans_label = SentenceLabel(parent=self)
         self.spacer = QSpacerItem(0, 0)
@@ -483,35 +484,67 @@ class LineLabel(QWidget):
         # otherwise it may show with the default size(calculated by Qt).
         self.resize(self.line_sizehint(line))
 
+    @property
+    def current_line(self):
+        return self._current_line
+
+    def _trans_visible(self, line: LyricLine):
+        return self.show_trans and line.has_trans
+
+    def _spacer_height(self, line: LyricLine):
+        return self.v_spacing // 3 if self._trans_visible(line) else 0
+
     def toggle_show_trans(self):
         self.show_trans = not self.show_trans
         if self.show_trans:
-            self.trans_label.show()
-            self.spacer.changeSize(0, self.v_spacing // 3)
+            if self._current_line.has_trans:
+                self.trans_label.show()
+            self.spacer.changeSize(0, self._spacer_height(self._current_line))
         else:
             self.trans_label.hide()
             self.spacer.changeSize(0, 0)
 
     def set_line(self, line: LyricLine):
-        self.label.setText(elided_text(line.origin, self.width(), self.font()))
-        if self.show_trans and line.has_trans:
+        self._current_line = line
+        self.label.setText(line.origin or "")
+        if self._trans_visible(line):
             self.trans_label.show()
-            self.trans_label.setText(elided_text(line.trans, self.width(), self.font()))
+            self.trans_label.setText(line.trans or "")
         else:
             self.trans_label.hide()
+        self.spacer.changeSize(0, self._spacer_height(line))
 
-    def line_sizehint(self, line: LyricLine):
-        """Proper size to show the line."""
-        rect = self.label.fontMetrics().boundingRect(line.origin)
-        height = rect.height()
-        if self.show_trans and line.has_trans:
-            height = height * 2
+    def line_sizehint(self, line: LyricLine, width=None):
+        """Proper size to show the line.
+
+        Without ``width`` the text is measured on a single line (used by
+        auto-resize mode). With ``width`` the text wraps at that width and
+        the returned height grows to fit every visual row.
+        """
+        origin_metrics = self.label.fontMetrics()
         # Sometimes width is not enough for text, so add buffer.
-        h_buffer = rect.height()
+        h_buffer = origin_metrics.height()
         # Add some padding for vertical so that it looks more beautiful.
-        v_buffer = rect.height() // 4
-        height += self.v_spacing + v_buffer + self.spacer.geometry().height()
-        return QSize(rect.width() + h_buffer, height)
+        v_buffer = origin_metrics.height() // 4
+        show_trans = self._trans_visible(line)
+        extra = self.v_spacing + v_buffer + self._spacer_height(line)
+        if width is None or width <= 0:
+            origin_rect = origin_metrics.boundingRect(line.origin or "")
+            height = origin_rect.height() or origin_metrics.height()
+            text_width = origin_rect.width()
+            if show_trans:
+                trans_metrics = self.trans_label.fontMetrics()
+                trans_rect = trans_metrics.boundingRect(line.trans or "")
+                text_width = max(text_width, trans_rect.width())
+                height += trans_rect.height() or trans_metrics.height()
+            return QSize(text_width + h_buffer, height + extra)
+        text_width = max(1, width - h_buffer)
+        height = wrapped_text_height(origin_metrics, line.origin, text_width)
+        if show_trans:
+            height += wrapped_text_height(
+                self.trans_label.fontMetrics(), line.trans, text_width
+            )
+        return QSize(width, height + extra)
 
     def setFont(self, font):
         super().setFont(font)
@@ -546,6 +579,10 @@ class InnerLyricWindow(QWidget):
         # When _auto_resize is True,
         # the window size adapts to the lyric sentence width.
         self._auto_resize = True
+        self._adjusting_size = False
+        # Height chosen by the user in fixed-size mode; programmatic growth
+        # for wrapped text must not overwrite it (see _refresh_line_size).
+        self._user_height = None
         self._size_grip = SizeGrip(self)
         self.line_label = LineLabel(self)
 
@@ -571,17 +608,88 @@ class InnerLyricWindow(QWidget):
         self._layout.setAlignment(self._size_grip, Qt.AlignmentFlag.AlignBottom)
 
     def set_line(self, line: LyricLine):
-        # Ignore updating when the window is invisible.
+        self.line_label.set_line(line)
+        # Defer sizing while invisible; showEvent re-applies the current line.
         if not self.isVisible():
             return
-        size = self.line_label.line_sizehint(line)
-        self.line_label.resize(size)
+        self._refresh_line_size()
+
+    def _refresh_line_size(self):
+        if self._adjusting_size:
+            return
+        line = self.line_label.current_line
         if self._auto_resize:
-            self_size = QSize(size.width(), size.height())
-            self.resize(self_size)
-            self.parent().resize(self_size)  # type: ignore
-            self.parent().updateGeometry()  # type: ignore
-        self.line_label.set_line(line)
+            size = self.line_label.line_sizehint(line)
+            self._adjusting_size = True
+            try:
+                self.line_label.resize(size)
+                self.resize(size)
+                parent = self.parent()
+                if parent is not None:
+                    parent.resize(size)
+                    parent.updateGeometry()
+            finally:
+                self._adjusting_size = False
+            return
+        available_width = self.width()
+        if not self._size_grip.isHidden():
+            grip_width = self._size_grip.minimumWidth() or self._size_grip.width()
+            available_width -= grip_width
+        if available_width <= 0:
+            available_width = self.line_label.width() or self.width()
+        if available_width <= 0:
+            return
+        size = self.line_label.line_sizehint(line, width=available_width)
+        # Fixed-size mode: the user-chosen height is the floor. Grow past
+        # it only so wrapped text is fully visible instead of elided, and
+        # shrink back to it for shorter lines (instead of only ratcheting
+        # up). _user_height is captured on first refresh so restores via
+        # apply_state/set_display_mode (which resize while hidden) work.
+        if self._user_height is None:
+            self._user_height = self.height()
+        target_height = max(size.height(), self._user_height)
+        max_height = self._screen_max_height()
+        if max_height > 0:
+            target_height = min(target_height, max_height)
+        self._adjusting_size = True
+        try:
+            self.line_label.resize(QSize(available_width, target_height))
+            if target_height != self.height():
+                new_size = QSize(self.width(), target_height)
+                self.resize(new_size)
+                parent = self.parent()
+                if parent is not None:
+                    parent.resize(new_size)
+        finally:
+            self._adjusting_size = False
+
+    def _screen_max_height(self):
+        """Largest inner height that keeps the window on its screen."""
+        parent = self.parent()
+        screen = parent.screen() if parent is not None else self.screen()
+        if screen is None:
+            return 0
+        frame_extra = parent.height() - self.height() if parent is not None else 0
+        return max(0, screen.availableGeometry().height() - max(0, frame_extra))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self._adjusting_size or self._auto_resize:
+            return
+        # An external height change is the user choosing a new height;
+        # width-only drags keep the previous choice. Resizes while this
+        # widget is explicitly hidden (mini/multiline modes) are layout
+        # artifacts and must not overwrite the classic-mode choice.
+        if not self.isHidden() and event.oldSize().height() != event.size().height():
+            self._user_height = event.size().height()
+        if not self.isVisible():
+            return
+        self._refresh_line_size()
+
+    def toggle_show_trans(self):
+        self.line_label.toggle_show_trans()
+        if self.isVisible():
+            self._refresh_line_size()
 
     def on_lyrics_changed(self, lyric, *_):
         if lyric is None:
@@ -635,6 +743,8 @@ class InnerLyricWindow(QWidget):
         super().setFont(a0)
         self.line_label.setFont(a0)
         self.on_font_size_changed()
+        if self.isVisible():
+            self._refresh_line_size()
 
     def show_color_dialog(self, bg=True):
         def set_color(color):
@@ -677,8 +787,12 @@ class InnerLyricWindow(QWidget):
         self._auto_resize = not self._auto_resize
         if self._auto_resize:
             self._size_grip.hide()
+            self._user_height = None
         else:
             self._size_grip.show()
+            self._user_height = self.height()
+        if self.isVisible():
+            self._refresh_line_size()
 
     def contextMenuEvent(self, e):
         self.parent().contextMenuEvent(e)
@@ -704,7 +818,7 @@ class InnerLyricWindow(QWidget):
         bg_color_action.triggered.connect(lambda: self.show_color_dialog(bg=True))
         fg_color_action.triggered.connect(lambda: self.show_color_dialog(bg=False))
         font_action.triggered.connect(self.show_font_dialog)
-        toggle_trans_action.triggered.connect(self.line_label.toggle_show_trans)
+        toggle_trans_action.triggered.connect(self.toggle_show_trans)
         toggle_fiexed_size_action.triggered.connect(self.toggle_auto_resize)
 
     def showEvent(self, e) -> None:
