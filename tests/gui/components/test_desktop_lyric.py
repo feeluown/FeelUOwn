@@ -168,10 +168,13 @@ async def test_desktop_lyric_wraps_long_lines_instead_of_eliding(qtbot, lyric_ap
 
     card = DesktopLyricCard(lyric_app)
     qtbot.addWidget(card)
-    card.resize(240, 360)
-    card.show()
 
     view = card.lyric_view
+    # Size the view directly without showing the card (like the other
+    # tests in this module): showing the card and waitUntil-pumping it
+    # from this async test segfaults macOS/Python 3.14 CI in Qt
+    # focus-event processing right after the test.
+    view.resize(240, 320)
     delegate = view.itemDelegate()
     index = view.model().index(0, 0)  # type: ignore[union-attr]
 
@@ -184,12 +187,6 @@ async def test_desktop_lyric_wraps_long_lines_instead_of_eliding(qtbot, lyric_ap
     assert view.item(0).text() == long_line
     font_height = QFontMetrics(narrow_option.font).height()
     assert narrow_size.height() > font_height * 3
-
-    qtbot.waitUntil(lambda: view.width() > 0, timeout=1000)
-    card.resize(520, 360)
-    qtbot.waitUntil(lambda: view.width() > 240, timeout=1000)
-    wide_size, _ = hint_height()
-    assert wide_size.height() < narrow_size.height()
 
     # Painting draws the wrapped text: current line is white on black.
     option = QStyleOptionViewItem()
@@ -208,3 +205,8 @@ async def test_desktop_lyric_wraps_long_lines_instead_of_eliding(qtbot, lyric_ap
         for y in range(0, image.height(), 2)
         for x in range(0, image.width(), 2)
     )
+
+    # A wider view needs fewer visual rows for the same line.
+    view.resize(520, 320)
+    wide_size, _ = hint_height()
+    assert wide_size.height() < narrow_size.height()
