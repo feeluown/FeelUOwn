@@ -1232,16 +1232,29 @@ def test_lyric_classic_fixed_size_height_clamped_to_screen(
     window.show()
     window.resize(220, 60)
 
-    origin = (
+    segment = (
         "A deliberately long English lyric line that must wrap cleanly "
         "across multiple visual rows without being elided"
     )
     available_width = window.width() - window._inner._size_grip.minimumWidth()
+    user_height = window.height()
+    origin = segment
+    # Font metrics differ across platforms: this line wraps to ~55px on
+    # macOS but taller on Windows. Lengthen it until its wrapped height
+    # clears the user height by a margin on the current platform, rather
+    # than assuming a fixed pixel height.
+    while (
+        window._inner.line_label.line_sizehint(
+            Line(origin, "", False), width=available_width
+        ).height()
+        <= user_height + 10
+    ):
+        origin += " " + segment
     needed = window._inner.line_label.line_sizehint(
         Line(origin, "", False), width=available_width
     ).height()
     screen_height = needed - 10
-    assert screen_height > 60
+    assert screen_height > user_height
     fake_screen = SimpleNamespace(
         availableGeometry=lambda: QRect(0, 0, 800, screen_height)
     )
