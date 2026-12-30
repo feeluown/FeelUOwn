@@ -20,6 +20,7 @@ from feeluown.collection import CollectionAlreadyExists, CollectionType
 from feeluown.utils.reader import create_reader, Reader
 from feeluown.utils.aio import run_fn
 from feeluown.gui.components.collections import CollectionListView, CollectionListModel
+from feeluown.gui.components.smart_playlists import SmartPlaylistListView
 from feeluown.gui.widgets import AIButton
 from feeluown.gui.widgets.separator import Separator
 from feeluown.gui.widgets.sidebar_icons import (
@@ -91,6 +92,13 @@ class _LeftPanel(QFrame):
         self.collections_header.setToolTip(t("collections-header-tooltip"))
         self.collections_view = CollectionListView(self._app)
         self.collections_con = LVC(self.collections_header, self.collections_view)
+        self.smart_header = QLabel(t("smart-playlists"), self)
+        self.smart_header.setToolTip(t("smart-playlists-tooltip"))
+        self.smart_view = SmartPlaylistListView(self._app)
+        self.smart_con = LVC(self.smart_header, self.smart_view)
+        # Keep the sidebar compact: smart playlists are collapsed by default
+        # and can be expanded from the triangle button when needed.
+        self.smart_con.set_expanded(False)
         self._top_separator = Separator(self._app)
         self.provider_bar = ProviderBar(self._app)
 
@@ -116,6 +124,7 @@ class _LeftPanel(QFrame):
             else:
                 self.ai_btn.clicked.connect(app.ui.ai_chat_overlay.show)
         self._layout.addWidget(self.collections_con)
+        self._layout.addWidget(self.smart_con)
         self._layout.addSpacing(10)
         self._layout.addWidget(self._top_separator)
         self._layout.addWidget(self.provider_bar)
@@ -123,6 +132,9 @@ class _LeftPanel(QFrame):
 
         self.collections_view.show_collection.connect(
             lambda coll: self._app.browser.goto(page=f"/colls/{coll.identifier}")
+        )
+        self.smart_view.show_smart_playlist.connect(
+            lambda pl: self._app.browser.goto(page=f"/smart/{pl.id}")
         )
         self.collections_view.remove_collection.connect(self._remove_coll)
         self.collections_con.create_btn.clicked.connect(
@@ -166,6 +178,7 @@ class _LeftPanel(QFrame):
         widgets = [
             self._top_separator,
             self.collections_con,
+            self.smart_con,
             self.home_btn,
         ]
         if self.ai_btn is not None:

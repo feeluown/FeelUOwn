@@ -8,6 +8,7 @@ from feeluown.collection import CollectionType
 from feeluown.gui.uimain.sidebar import LeftPanel
 from feeluown.gui.widgets.my_music import MyMusicModel
 from feeluown.gui.widgets.playlists import PlaylistsModel
+from feeluown.player.smart_playlist import SmartPlaylistManager
 
 
 @pytest.fixture
@@ -17,6 +18,7 @@ def sidebar(qtbot, app_mock):
     app_mock.width.return_value = 960
     app_mock.pl_uimgr.model = PlaylistsModel(None)
     app_mock.mymusic_uimgr.model = MyMusicModel(None)
+    app_mock.smart_mgr = SmartPlaylistManager(app_mock)
     panel = LeftPanel(app_mock)
     qtbot.addWidget(panel)
     return panel
@@ -82,6 +84,24 @@ def test_sidebar_fold_top_and_section_toggle(sidebar):
     assert panel.collections_view.isHidden()
     panel.collections_con._toggle_btn.click()
     assert panel.collections_view.isVisible()
+
+
+def test_smart_playlists_collapsed_by_default(sidebar):
+    panel = sidebar.p
+
+    # Smart playlists start collapsed; collections keep their expanded default.
+    assert panel.smart_view.isHidden()
+    assert not panel.collections_view.isHidden()
+
+    sidebar.show()
+    assert not panel.smart_view.isVisible()
+    assert panel.collections_view.isVisible()
+
+    panel.smart_con.toggle_view()
+    assert panel.smart_view.isVisible()
+
+    panel.smart_con.toggle_view()
+    assert not panel.smart_view.isVisible()
 
 
 def test_avatar_renders_provider_svg_logo(sidebar, tmp_path):

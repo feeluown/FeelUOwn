@@ -84,10 +84,14 @@ class ListViewContainer(QFrame):
         # appearing below the ListViewContainer.
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
 
+    def set_expanded(self, expanded):
+        # FoldButton is checkable: checked means folded/collapsed. Use
+        # isHidden (not isVisible) so toggling works before the panel is shown.
+        self._toggle_btn.setChecked(not expanded)
+        self._view.setHidden(not expanded)
+
     def toggle_view(self):
-        folded = not self._view.isHidden()
-        self._toggle_btn.setChecked(folded)
-        self._view.setHidden(folded)
+        self.set_expanded(self._view.isHidden())
 
 
 LVC = ListViewContainer
