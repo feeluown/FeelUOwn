@@ -7,6 +7,7 @@ from PyQt6.QtWidgets import (
     QApplication,
     QLabel,
     QListView,
+    QLineEdit,
     QMenu,
 )
 from PyQt6.QtGui import QLinearGradient, QPainter, QPalette
@@ -57,12 +58,15 @@ class PlaylistOverlay(QWidget):
         self._recent_view.play_song_needed.connect(app.playlist.play_model)
         self.setup_ui()
 
-        model = self._player_playlist_view.model()
-        assert model is not None
-        self._queue_model = model
-        model.rowsInserted.connect(self._update_count)
-        model.rowsRemoved.connect(self._update_count)
-        model.modelReset.connect(self._update_count)
+        self._queue_model = self._player_playlist_view.source_model
+        assert self._queue_model is not None
+        self._queue_model.rowsInserted.connect(self._update_count)
+        self._queue_model.rowsRemoved.connect(self._update_count)
+        self._queue_model.modelReset.connect(self._update_count)
+        filter_model = self._player_playlist_view.filter_model
+        filter_model.rowsInserted.connect(self._refresh_queue_empty)
+        filter_model.rowsRemoved.connect(self._refresh_queue_empty)
+        filter_model.modelReset.connect(self._refresh_queue_empty)
         self._update_count()
         app.playlist.song_changed.connect(self._update_playing, aioqueue=True)
         app.ui.player_bar.accent_changed.connect(self._update_playing)
@@ -100,7 +104,7 @@ class PlaylistOverlay(QWidget):
         )
         self._more = NowPlayingButton(self, icon="more", tooltip=t("nowplaying-more"))
         self._close_btn = NowPlayingButton(self, icon="down", tooltip=t("playlist-hide"))
-        self._locate.clicked.connect(self._player_playlist_view.locate_current_song)
+        self._locate.clicked.connect(self._locate_current)
         self._more.clicked.connect(self._show_menu)
         self._close_btn.clicked.connect(self.hide)
         self._queue_actions = (self._playback_mode_switch, self._locate, self._more)
@@ -108,6 +112,18 @@ class PlaylistOverlay(QWidget):
             button.setFixedSize(32, 32)
             header.addWidget(button)
         self._layout.addLayout(header)
+        self._search_container = QWidget(self)
+        search_layout = QHBoxLayout(self._search_container)
+        search_layout.setContentsMargins(10, 2, 10, 4)
+        search_layout.setSpacing(0)
+        self._search_edit = QLineEdit(self._search_container)
+        self._search_edit.setPlaceholderText(t("playlist-search-placeholder"))
+        self._search_edit.setAccessibleName(t("playlist-search-placeholder"))
+        self._search_edit.setFixedHeight(32)
+        self._search_edit.setClearButtonEnabled(True)
+        self._search_edit.textChanged.connect(self._on_search_text_changed)
+        search_layout.addWidget(self._search_edit)
+        self._layout.addWidget(self._search_container)
         self._layout.addWidget(self._curated_radio_view)
         # Keep the MCP program independent of the legacy AI radio controls.
         if self._app.config.ENABLE_INTERNAL_AI_CLIENT:
@@ -197,13 +213,39 @@ class PlaylistOverlay(QWidget):
             overlay.show()
             overlay.raise_()
 
-    def _update_count(self):
+    def _on_search_text_changed(self, text):
+        self._player_playlist_view.set_filter_text(text)
+        if self._stack.currentIndex() == 0:
+            self._refresh_queue_empty()
+
+    def _clear_search(self):
+        if self._search_edit.text():
+            self._search_edit.clear()
+
+    def _locate_current(self):
+        self._clear_search()
+        self._player_playlist_view.locate_current_song()
+
+    def _update_count(self, *_):
         count = self._queue_model.rowCount()
         tab = self._tabs[0]
         tab.setText(f"{t('playlist-queue')}  {count}")
         tab.setMaximumWidth(tab.fontMetrics().horizontalAdvance(tab.text()) + 18)
         if self._stack.currentIndex() == 0:
-            self._set_empty(not count, "playlist-empty")
+            self._refresh_queue_empty()
+
+    def _refresh_queue_empty(self, *_):
+        if self._stack.currentIndex() != 0:
+            return
+        if self._queue_model.rowCount() == 0:
+            self._set_empty(True, "playlist-empty")
+        elif (
+            self._player_playlist_view.filter_text
+            and self._player_playlist_view.filter_model.rowCount() == 0
+        ):
+            self._set_empty(True, "playlist-search-no-results")
+        else:
+            self._set_empty(False, "playlist-empty")
 
     def _set_empty(self, empty, key):
         self._empty.setText(t(key))
@@ -224,6 +266,7 @@ class PlaylistOverlay(QWidget):
         for btn in (*self._queue_actions, self._ai_radio_btn):
             if btn is not None:
                 btn.setVisible(index == 0)
+        self._search_container.setVisible(index == 0)
         self._update_curated_radio_view()
         self._update_ai_radio_config_visibility()
         if index == 0:
@@ -286,6 +329,7 @@ class PlaylistOverlay(QWidget):
 
     def hideEvent(self, e):
         super().hideEvent(e)
+        self._clear_search()
         self.visibility_changed.emit()
 
     def eventFilter(self, obj, event):

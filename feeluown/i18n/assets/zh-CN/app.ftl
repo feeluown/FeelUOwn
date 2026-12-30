@@ -207,6 +207,8 @@ playlist-empty = 队列为空
 playlist-recent-empty = 暂无播放记录
 playlist-show = 显示当前{ playlist }
 playlist-hide = 收起播放列表
+playlist-search-placeholder = 搜索队列中的歌曲
+playlist-search-no-results = 没有符合搜索的歌曲
 
 # feeluown.gui.components.search
 # ----------------------------------------
