@@ -1,6 +1,6 @@
 from PyQt6.QtCore import QPoint, Qt, QRect, QRectF, QTimer, QPointF, pyqtSignal
 from PyQt6.QtWidgets import QPushButton, QStyle, QStyleOptionButton, QMenu
-from PyQt6.QtGui import QPainter, QPalette, QPainterPath
+from PyQt6.QtGui import QColor, QPainter, QPalette, QPainterPath, QPen
 
 import os
 import sys
@@ -81,6 +81,39 @@ class SelfPaintAbstractButton(QPushButton):
             painter.setBrush(darker_or_lighter(color, 120))
             painter.drawRoundedRect(self.rect(), radius, radius)
             painter.restore()
+
+
+def paint_button_symbol(button, path, *, fill=False):
+    painter = QPainter(button)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    color = button.palette().windowText().color()
+    if button.isChecked():
+        color = QColor("#d75a4a")
+    elif not button.underMouse():
+        color.setAlpha(200)
+    painter.translate(button.width() / 2, button.height() / 2)
+    scale = min(button.width(), button.height(), 18) / 24
+    painter.scale(scale, scale)
+    painter.translate(-12, -12)
+    pen = QPen(color, 1.8)
+    pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+    pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+    painter.setPen(pen)
+    if fill:
+        painter.setBrush(color)
+    painter.drawPath(path)
+
+
+class HeartButton(SelfPaintAbstractButton):
+    def paintEvent(self, event):
+        path = QPainterPath()
+        path.moveTo(12, 20)
+        path.cubicTo(10, 18.5, 3, 14, 3, 9)
+        path.cubicTo(3, 4, 8.5, 2, 12, 6.5)
+        path.cubicTo(15.5, 2, 21, 4, 21, 9)
+        path.cubicTo(21, 14, 14, 18.5, 12, 20)
+        path.closeSubpath()
+        paint_button_symbol(self, path, fill=self.isChecked())
 
 
 class SelfPaintAbstractIconTextButton(SelfPaintAbstractButton):

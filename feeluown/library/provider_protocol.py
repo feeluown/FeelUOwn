@@ -452,6 +452,27 @@ class SupportsCurrentUserFavSongsReader(Protocol):
 
 
 @runtime_checkable
+class SupportsCurrentUserSongFavorites(SupportsCurrentUser, Protocol):
+    """Read and change a single song's favorite status on its own provider.
+
+    Writes return True when the requested state is reached, including when
+    the song was already in that state. A failed lookup must not return False.
+    """
+
+    @abstractmethod
+    def current_user_fav_has_song(self, song: BriefSongModel) -> bool:
+        raise NotImplementedError
+
+    @abstractmethod
+    def current_user_fav_add_song(self, song: BriefSongModel) -> bool:
+        raise NotImplementedError
+
+    @abstractmethod
+    def current_user_fav_remove_song(self, song: BriefSongModel) -> bool:
+        raise NotImplementedError
+
+
+@runtime_checkable
 class SupportsCurrentUserFavAlbumsReader(Protocol):
     @abstractmethod
     def current_user_fav_create_albums_rd(self):

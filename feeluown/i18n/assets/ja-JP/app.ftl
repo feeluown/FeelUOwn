@@ -131,6 +131,10 @@ local-liked-tracks-add = { local-liked-tracks } に追加
 local-liked-tracks-remove = { local-liked-tracks } から削除
 local-liked-tracks-added = { local-liked-tracks } に追加しました
 local-liked-tracks-removed = { local-liked-tracks } から削除しました
+song-favorites-local = ローカル
+song-favorites-login = ログインして表示
+song-favorites-retry = 再試行
+song-favorites-write-failed = { $provider } のお気に入りを更新できませんでした
 
 show-track-movie = { video } の映像を表示
 

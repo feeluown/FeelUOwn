@@ -131,6 +131,10 @@ local-liked-tracks-add = 添加到{ local-liked-tracks }
 local-liked-tracks-remove = 从{ local-liked-tracks }中移除
 local-liked-tracks-added = 已添加到{ local-liked-tracks }
 local-liked-tracks-removed = 已从{ local-liked-tracks }移除
+song-favorites-local = 本地收藏
+song-favorites-login = 登录后查看
+song-favorites-retry = 重试
+song-favorites-write-failed = 未能更新{ $provider }的收藏
 
 show-track-movie = 展示{ video }画面
 
