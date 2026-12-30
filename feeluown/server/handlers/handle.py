@@ -60,6 +60,7 @@ async def handle_request(
 
 
 # pylint: disable=wrong-import-position, cyclic-import
+from .activate import ActivateHandler  # noqa
 from .help import HelpHandler  # noqa
 from .status import StatusHandler  # noqa
 from .playlist import PlaylistHandler  # noqa
