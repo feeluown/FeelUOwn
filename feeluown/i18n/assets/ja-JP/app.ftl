@@ -207,6 +207,8 @@ playlist-empty = キューは空です
 playlist-recent-empty = 再生履歴はありません
 playlist-show = 現在の { playlist } を表示
 playlist-hide = 再生リストを閉じる
+playlist-search-placeholder = キューを検索
+playlist-search-no-results = 検索に一致する曲はありません
 
 # feeluown.gui.components.search
 # ----------------------------------------

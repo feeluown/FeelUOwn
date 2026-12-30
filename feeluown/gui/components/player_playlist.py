@@ -1,6 +1,12 @@
 from typing import TYPE_CHECKING
 
-from PyQt6.QtCore import Qt, QModelIndex, QItemSelectionModel, QRectF
+from PyQt6.QtCore import (
+    Qt,
+    QModelIndex,
+    QItemSelectionModel,
+    QRectF,
+    QSortFilterProxyModel,
+)
 from PyQt6.QtGui import QColor, QPainter
 from PyQt6.QtWidgets import QMenu, QAbstractItemView, QStyle
 
@@ -105,6 +111,47 @@ class PlayerPlaylistModel(SongMiniCardListModel):
         self._image_colors.clear()
         self._image_fetching.clear()
         self.endResetModel()
+
+
+class PlayerPlaylistFilterProxyModel(QSortFilterProxyModel):
+    """Filter the live queue by title, artist or album text.
+
+    One proxy is created per view, so filtering the playlist overlay does
+    not affect other views sharing the singleton PlayerPlaylistModel.
+    """
+
+    def __init__(self, parent=None, text=""):
+        super().__init__(parent)
+        self._text = ""
+        self.filter_by_text(text)
+
+    @property
+    def text(self):
+        return self._text
+
+    def filter_by_text(self, text):
+        self._text = (text or "").strip().lower()
+        self.invalidateFilter()
+
+    def filterAcceptsRow(self, source_row, source_parent):
+        if not self._text:
+            return True
+        # PlayerPlaylistModel._items mirrors the queue rows 1:1 (see its
+        # __init__), and reading it avoids the cover fetch data() triggers.
+        # pylint: disable=protected-access
+        song = self.sourceModel()._items[source_row]
+        # pylint: enable=protected-access
+        ctx = " ".join(
+            filter(
+                None,
+                (
+                    song.title_display,
+                    song.artists_name_display,
+                    song.album_name_display,
+                ),
+            )
+        ).lower()
+        return self._text in ctx
 
 
 class PlaylistDelegate(SongMiniCardListDelegate):
@@ -214,6 +261,9 @@ class FMCandidatePlaylistDelegate(PlaylistDelegate):
         if playlist.mode is not PlaylistMode.fm:
             return False
         row = index.row()
+        model = self.view.model()
+        if isinstance(model, PlayerPlaylistFilterProxyModel):
+            row = model.mapToSource(index).row()
         songs = playlist.list()
         if not 0 <= row < len(songs):
             return False
@@ -234,16 +284,55 @@ class PlayerPlaylistView(SongMiniCardListView):
                 self._app.playlist,
                 fetch_cover_wrapper(self._app),
             )
-        self.setModel(PlayerPlaylistView._model)
+        self._filter_model = PlayerPlaylistFilterProxyModel(self)
+        self._filter_model.setSourceModel(PlayerPlaylistView._model)
+        self.setModel(self._filter_model)
+
+    @property
+    def source_model(self):
+        """The shared (unfiltered) PlayerPlaylistModel behind the proxy."""
+        return self._filter_model.sourceModel()
+
+    @property
+    def filter_model(self):
+        return self._filter_model
+
+    @property
+    def filter_text(self):
+        return self._filter_model.text
+
+    def set_filter_text(self, text):
+        self._filter_model.filter_by_text(text)
+
+    def _view_index_for_source_row(self, row):
+        if row is None or not isinstance(row, int) or row < 0:
+            return QModelIndex()
+        source_model = self._filter_model.sourceModel()
+        if source_model is None or row >= source_model.rowCount():
+            return QModelIndex()
+        return self._filter_model.mapFromSource(source_model.index(row, 0))
+
+    def _view_index_for_song(self, song):
+        if song is None:
+            return QModelIndex()
+        if song is self._app.playlist.current_song:
+            row = self._app.playlist.current_song_index()
+            if isinstance(row, int):
+                return self._view_index_for_source_row(row)
+        try:
+            row = list(self._app.playlist.list()).index(song)
+        except (TypeError, ValueError):
+            return QModelIndex()
+        return self._view_index_for_source_row(row)
+
+    def _current_view_index(self):
+        return self._view_index_for_song(self._app.playlist.current_song)
 
     def _playing_row_visible(self, height):
-        song = self.playing_song
-        songs = self._app.playlist.list()
-        if song is None or song not in songs:
+        index = self._view_index_for_song(self.playing_song)
+        if not index.isValid():
             return False
-        model = self.model()
-        assert model is not None
-        rect = self.visualRect(model.index(songs.index(song), 0))
+        rect = self.visualRect(index)
         return 0 <= rect.center().y() < height
 
     def set_playing_song(self, song, color):
@@ -313,17 +402,14 @@ class PlayerPlaylistView(SongMiniCardListView):
         select=True,
     ):
         """Views with a playback indicator can leave the user selection intact."""
-        current_song = self._app.playlist.current_song
-        songs = self._app.playlist.list()
-        if current_song is not None and current_song in songs:
-            model = self.model()
-            row = songs.index(current_song)
-            index = model.index(row, 0)
+        index = self._current_view_index()
+        if index.isValid():
             if select:
                 self.selectionModel().select(
                     index, QItemSelectionModel.SelectionFlag.SelectCurrent
                 )
             self.scrollTo(index, hint)
+        return index
 
     async def _dislike_and_remove_songs(self, songs):
         song: BriefSongModel = songs[0]

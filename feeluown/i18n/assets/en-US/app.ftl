@@ -208,6 +208,8 @@ playlist-empty = The queue is empty
 playlist-recent-empty = No recently played songs
 playlist-show = Show current { playlist }
 playlist-hide = Hide playlist
+playlist-search-placeholder = Search queue
+playlist-search-no-results = No songs match your search
 
 # feeluown.gui.components.search
 # ----------------------------------------

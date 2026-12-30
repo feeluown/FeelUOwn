@@ -10,7 +10,8 @@ from PyQt6.QtWidgets import QApplication, QListWidget, QWidget
 from feeluown.ai import SongSuggestion
 from feeluown.ai.copilot import CopilotArtifact
 from feeluown.gui.helpers import secondary_text_color
-from feeluown.library import BriefSongModel
+from feeluown.i18n import t
+from feeluown.library import BriefSongModel, reverse
 from feeluown.media import Media
 from feeluown.player import PlaybackMode, PlaylistMode, State
 from feeluown.player.lyric import Line, Lyric
@@ -63,6 +64,9 @@ class FakeDelegateView(QWidget):
 
     def set_row_height(self, height):
         self.row_height = height
+
+    def model(self):
+        return None
 
 
 class FakeIndex:
@@ -1703,6 +1707,141 @@ def test_playlist_overlay_uses_fm_candidate_delegate_on_playlist_tab(
         w._player_playlist_view.itemDelegate(),
         FMCandidatePlaylistDelegate,
     )
+
+
+def _setup_queue_overlay(app_mock, songs, current_song, current_index):
+    PlayerPlaylistView._model = None
+    app_mock.config.ENABLE_INTERNAL_AI_CLIENT = False
+    app_mock.playlist.playback_mode = PlaybackMode.one_loop
+    app_mock.playlist.mode = PlaylistMode.normal
+    app_mock.playlist.list.return_value = songs
+    app_mock.playlist.current_song = current_song
+    app_mock.playlist.current_song_index.return_value = current_index
+    app_mock.playlist.is_bad.return_value = False
+    app_mock.fm.curated_radio = None
+    app_mock.library.get.return_value = SimpleNamespace(name="Fake")
+    app_mock.ui.player_bar.accent = QColor(30, 100, 200)
+    app_mock.size.return_value = QSize(960, 600)
+    app_mock.recently_played.list_songs.return_value = []
+    overlay = PlaylistOverlay(app_mock)
+    overlay.resize(QSize(400, 600))
+    # Avoid cover fetching (needs an event loop) when the view paints.
+    for queue_song in songs:
+        overlay._player_playlist_view.source_model.image_cache.set(
+            reverse(queue_song), None
+        )
+    return overlay
+
+
+def test_player_playlist_view_locate_under_filter(qtbot, app_mock, song, song1, song2):
+    PlayerPlaylistView._model = None
+    app_mock.playlist.list.return_value = [song, song1, song2]
+    app_mock.playlist.current_song = song2
+    app_mock.playlist.current_song_index.return_value = 2
+    app_mock.playlist.is_bad.return_value = False
+    view = PlayerPlaylistView(app_mock)
+    qtbot.addWidget(view)
+    view.resize(QSize(320, 200))
+    for queue_song in (song, song1, song2):
+        view.source_model.image_cache.set(reverse(queue_song), None)
+    view.show()
+
+    assert view.filter_model.rowCount() == 3
+    assert view._current_view_index().row() == 2
+
+    view.set_filter_text("hello")
+    assert view.filter_model.rowCount() == 1
+    assert not view._current_view_index().isValid()
+    assert not view.scroll_to_current_song().isValid()
+
+    view.set_filter_text("")
+    index = view.scroll_to_current_song()
+    assert index.row() == 2
+    assert [idx.row() for idx in view.selectedIndexes()] == [2]
+    PlayerPlaylistView._model = None
+
+
+def test_fm_candidate_delegate_maps_filtered_row(
+    qtbot, app_mock, song, song1, song2
+):
+    PlayerPlaylistView._model = None
+    app_mock.playlist.list.return_value = [song, song1, song2]
+    app_mock.playlist.current_song = song
+    app_mock.playlist.current_song_index.return_value = 0
+    app_mock.playlist.is_bad.return_value = False
+    app_mock.playlist.mode = PlaylistMode.fm
+    view = PlayerPlaylistView(app_mock)
+    qtbot.addWidget(view)
+    delegate = FMCandidatePlaylistDelegate(app_mock, view)
+
+    view.set_filter_text("1")
+    filtered_index = view.model().index(0, 0)
+    # View row 0 is playlist row 1, which follows the current song.
+    assert delegate.is_fm_candidate(filtered_index)
+
+    view.set_filter_text("hello")
+    assert not delegate.is_fm_candidate(view.model().index(0, 0))
+    PlayerPlaylistView._model = None
+
+
+def test_playlist_overlay_search_filters_queue(qtbot, app_mock, song, song1, song2):
+    w = _setup_queue_overlay(app_mock, [song, song1, song2], song1, 1)
+    qtbot.addWidget(w)
+    w.show()
+    w.show_tab(0)
+
+    assert w._search_container.isVisible()
+    assert w._player_playlist_view.filter_model.rowCount() == 3
+
+    w._search_edit.setText("hello")
+    assert w._player_playlist_view.filter_model.rowCount() == 1
+    # The tab count stays the total queue size, not the filtered size.
+    assert w._tabs[0].text().endswith("3")
+    assert w._stack.isVisible()
+
+    w._search_edit.setText("no-such-song")
+    assert w._player_playlist_view.filter_model.rowCount() == 0
+    assert w._empty.isVisible()
+    assert w._empty.text() == t("playlist-search-no-results")
+    assert not w._stack.isVisible()
+
+    # Locate clears the filter (current song is filtered out here).
+    w._locate.click()
+    assert w._search_edit.text() == ""
+    assert w._player_playlist_view.filter_model.rowCount() == 3
+    assert w._stack.isVisible()
+
+    # Hiding the overlay clears the filter too.
+    w._search_edit.setText("hello")
+    assert w._player_playlist_view.filter_model.rowCount() == 1
+    w.hide()
+    assert w._search_edit.text() == ""
+    assert w._player_playlist_view.filter_model.rowCount() == 3
+
+    # The search box belongs to the queue tab only.
+    w.show()
+    w.show_tab(1)
+    assert not w._search_container.isVisible()
+    w.show_tab(0)
+    assert w._search_container.isVisible()
+    PlayerPlaylistView._model = None
+
+
+def test_playlist_overlay_search_empty_queue_shows_empty_label(
+    qtbot, app_mock
+):
+    PlayerPlaylistView._model = None
+    w = _setup_queue_overlay(app_mock, [], None, None)
+    qtbot.addWidget(w)
+    w.show()
+    w.show_tab(0)
+
+    w._search_edit.setText("hello")
+    assert w._empty.isVisible()
+    assert w._empty.text() == t("playlist-empty")
+    assert not w._stack.isVisible()
+    assert w._player_playlist_view.filter_model.rowCount() == 0
+    PlayerPlaylistView._model = None
 
 
 def test_ai_chat_copilot_artifact_signal_renders_card(qtbot, app_mock):
